@@ -1,15 +1,46 @@
+import "fonts/JetBrainsMono-Regular.ttf";
+import "fonts/JetBrainsMono-Bold.ttf";
+
 export component MainWindow inherits Window {
+    no-frame: true;
+    always-on-top: true;
     title: "pantau";
     min-width: 420px;
     min-height: 300px;
     preferred-width: 760px;
     preferred-height: 440px;
     background: #202020;
-    default-font-family: "monospace";
+    default-font-family: "JetBrains Mono";
+
+    callback drag(length, length);
+    callback resize-by(length, length);
+    callback chart-width-changed(float);
 
     in property <[float]> samples;
+    in property <[float]> sample-positions;
     in property <string> reading;
     in property <string> status;
+    out property <float> plot-viewbox-width: 100 * (plot.width - 44px) / plot.height;
+
+    changed plot-viewbox-width => {
+        root.chart-width-changed(root.plot-viewbox-width);
+    }
+
+    TouchArea {
+        property <length> sx;
+        property <length> sy;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                self.sx = self.mouse-x;
+                self.sy = self.mouse-y;
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.drag(self.mouse-x - self.sx, self.mouse-y - self.sy);
+            }
+        }
+    }
 
     Rectangle {
         border-width: 1px;
@@ -104,18 +135,27 @@ export component MainWindow inherits Window {
                         y: 0px;
                         width: plot.width - 44px;
                         height: plot.height;
-                        viewbox-width: 59;
+                        viewbox-width: root.plot-viewbox-width;
                         viewbox-height: 100;
                         stroke: #4fc3f7;
                         stroke-width: 2px;
                         MoveTo {
-                            x: max(i - 1, 0) * 59 / max(root.samples.length - 1, 1);
+                            x: root.sample-positions[max(i - 1, 0)];
                             y: 100 - root.samples[max(i - 1, 0)];
                         }
                         LineTo {
-                            x: i * 59 / max(root.samples.length - 1, 1);
+                            x: root.sample-positions[i];
                             y: 100 - sample;
                         }
+                    }
+
+                    if root.samples.length == 1 : Rectangle {
+                        x: 40px + root.sample-positions[0] * (plot.width - 44px) / root.plot-viewbox-width - 2px;
+                        y: (100 - root.samples[0]) * plot.height / 100 - 2px;
+                        width: 4px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #4fc3f7;
                     }
                 }
             }
@@ -125,6 +165,32 @@ export component MainWindow inherits Window {
             text: "Rentang 0–100  •  60 sampel  •  interval 2 detik";
             color: #888888;
             font-size: 11px;
+        }
+    }
+
+    Rectangle {
+        x: root.width - 16px;
+        y: root.height - 16px;
+        width: 16px;
+        height: 16px;
+        Rectangle { x: 6px; y: 10px; width: 2px; height: 2px; background: #6a6a6a; }
+        Rectangle { x: 10px; y: 6px; width: 2px; height: 2px; background: #6a6a6a; }
+        Rectangle { x: 10px; y: 10px; width: 2px; height: 2px; background: #6a6a6a; }
+        TouchArea {
+            property <length> sx;
+            property <length> sy;
+            mouse-cursor: MouseCursor.nwse-resize;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    self.sx = self.mouse-x;
+                    self.sy = self.mouse-y;
+                }
+            }
+            moved => {
+                if self.pressed {
+                    root.resize-by(self.mouse-x - self.sx, self.mouse-y - self.sy);
+                }
+            }
         }
     }
 }

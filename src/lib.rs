@@ -2,6 +2,13 @@ use std::collections::{BTreeMap, HashMap};
 
 pub const CORE_USAGE_LABEL: &str = "Core Usage (i3 6100)";
 
+pub fn sample_positions(viewbox_width: f32, sample_count: usize) -> Vec<f32> {
+    let first_slot = 60usize.saturating_sub(sample_count);
+    (0..sample_count)
+        .map(|index| (first_slot + index) as f32 * viewbox_width / 59.0)
+        .collect()
+}
+
 #[derive(Default)]
 struct SensorValues {
     label: Option<String>,
@@ -79,7 +86,17 @@ pub mod registry {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_vsb_values, CORE_USAGE_LABEL};
+    use super::{parse_vsb_values, sample_positions, CORE_USAGE_LABEL};
+
+    #[test]
+    fn sample_positions_fill_the_chart_and_pin_recent_samples_to_the_right() {
+        let full = sample_positions(118.0, 60);
+        assert_eq!(full.first(), Some(&0.0));
+        assert_eq!(full.last(), Some(&118.0));
+
+        assert_eq!(sample_positions(118.0, 2), vec![116.0, 118.0]);
+        assert_eq!(sample_positions(118.0, 1), vec![118.0]);
+    }
 
     #[test]
     fn pairs_raw_values_with_their_exact_labels() {
