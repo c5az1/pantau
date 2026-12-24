@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 pub const CORE_USAGE_LABEL: &str = "Core Usage (i3 6100)";
+pub const MEMORY_LOAD_LABEL: &str = "Physical Memory Load";
 
 pub fn sample_positions(viewbox_width: f32, sample_count: usize) -> Vec<f32> {
     let first_slot = 60usize.saturating_sub(sample_count);
@@ -116,7 +117,7 @@ pub mod registry {
 mod tests {
     use super::{
         format_compact_decimal, format_decimal, format_grouped_integer, parse_vsb_values,
-        sample_positions, CORE_USAGE_LABEL,
+        sample_positions, CORE_USAGE_LABEL, MEMORY_LOAD_LABEL,
     };
 
     #[test]
@@ -146,6 +147,8 @@ mod tests {
             ("Label1", CORE_USAGE_LABEL),
             ("Value1", "999"),
             ("ValueRaw1", "27.9"),
+            ("Label2", MEMORY_LOAD_LABEL),
+            ("ValueRaw2", "70.0"),
             ("Label7", "Drive Temperature"),
         ]
         .into_iter()
@@ -154,6 +157,7 @@ mod tests {
         let values = parse_vsb_values(entries);
 
         assert_eq!(values.get(CORE_USAGE_LABEL), Some(&27.9));
+        assert_eq!(values.get(MEMORY_LOAD_LABEL), Some(&70.0));
         assert_eq!(values.get("Drive Temperature"), Some(&41.0));
         assert!(!values.contains_key("Value1"));
     }

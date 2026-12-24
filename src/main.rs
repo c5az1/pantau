@@ -30,6 +30,13 @@ fn samples(history: &VecDeque<f32>) -> Vec<f32> {
     history.iter().copied().collect()
 }
 
+fn window_size(ui: &MainWindow) -> (f32, f32) {
+    let window = ui.window();
+    let scale = window.scale_factor();
+    let size = window.size();
+    (size.width as f32 / scale, size.height as f32 / scale)
+}
+
 fn path_commands(history: &VecDeque<f32>, positions: &[f32], maximum: f32) -> (String, String) {
     let (Some(first_value), Some(first_x), Some(last_x)) =
         (history.front(), positions.first(), positions.last())
@@ -72,14 +79,14 @@ fn set_chart_data(ui: &MainWindow, histories: &ChartHistories, width: f32) {
 
     let memory_positions = pantau::sample_positions(width, histories.memory.len());
     ui.set_memory_sample_positions(ModelRc::new(VecModel::from(memory_positions.clone())));
-    let (line, area) = path_commands(&histories.memory, &memory_positions, 16_500.0);
+    let (line, area) = path_commands(&histories.memory, &memory_positions, 100.0);
     ui.set_memory_line_commands(line.into());
     ui.set_memory_area_commands(area.into());
 }
 
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
-    ui.window().set_size(LogicalSize::new(500.0, 597.0));
+    ui.window().set_size(LogicalSize::new(500.0, 188.0));
     let history = Rc::new(RefCell::new(ChartHistories::default()));
     ui.set_core_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
     ui.set_temperature_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
@@ -104,12 +111,21 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     let weak_ui = ui.as_weak();
+    ui.on_resize_by(move |dx, dy| {
+        if let Some(ui) = weak_ui.upgrade() {
+            let (width, height) = window_size(&ui);
+            ui.window().set_size(LogicalSize::new(
+                (width + dx).max(360.0),
+                (height + dy).max(180.0),
+            ));
+        }
+    });
+
+    let weak_ui = ui.as_weak();
     ui.on_zoom(move |direction| {
         if let Some(ui) = weak_ui.upgrade() {
             let scale = next_font_scale(ui.get_font_scale(), direction);
             ui.set_font_scale(scale);
-            ui.window()
-                .set_size(LogicalSize::new(500.0 * scale, 597.0 * scale));
         }
     });
 
@@ -144,7 +160,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let core = values.get(pantau::CORE_USAGE_LABEL).copied();
                 let temperature = values.get("Core Temperatures").copied();
                 let power = values.get("CPU Package Power").copied();
-                let memory = values.get("Virtual Memory Committed").copied();
+                let memory = values.get(pantau::MEMORY_LOAD_LABEL).copied();
                 let fan = values.get("CPU FAN").copied();
 
                 {
@@ -159,7 +175,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         append_sample(&mut histories.power, value, 60.0);
                     }
                     if let Some(value) = memory {
-                        append_sample(&mut histories.memory, value, 16_500.0);
+                        append_sample(&mut histories.memory, value, 100.0);
                     }
 
                     let width = ui.get_plot_viewbox_width();
@@ -191,7 +207,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 );
                 ui.set_memory_reading(
                     memory
-                        .map(|value| format!("{} MB", pantau::format_grouped_integer(value)))
+                        .map(|value| format!("{} %", pantau::format_decimal(value, 1)))
                         .unwrap_or_else(|| "—".to_owned())
                         .into(),
                 );
@@ -250,5 +266,10 @@ mod tests {
             area,
             "M 0.000 50.000 L 0.000 50.000 L 100.000 0.000 L 100.000 100 L 0.000 100 Z"
         );
+    }
+
+    #[test]
+    fn memory_load_is_formatted_as_a_one_decimal_percentage() {
+        assert_eq!(pantau::format_decimal(70.0, 1), "70,0");
     }
 }

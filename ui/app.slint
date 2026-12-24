@@ -10,7 +10,7 @@ component MetricChart inherits Rectangle {
     in property <string> area-commands;
     in property <color> line-color;
     in property <color> area-color;
-    out property <float> plot-viewbox-width: 100 * plot.width / plot.height;
+    out property <float> plot-viewbox-width: 100 * (plot.width - 1.5px) / (plot.height - 1.5px);
     callback chart-width-changed(float);
 
     changed plot-viewbox-width => {
@@ -18,14 +18,14 @@ component MetricChart inherits Rectangle {
     }
 
     background: #2b2b2b;
-    border-radius: 3px * root.font-scale;
-    border-width: 1px * root.font-scale;
+    border-radius: 3px;
+    border-width: 1px;
     border-color: #3e3e3e;
 
     Text {
-        x: 8px * root.font-scale;
-        y: 5px * root.font-scale;
-        width: root.width - 16px * root.font-scale;
+        x: 8px;
+        y: 5px;
+        width: (root.width - 16px) * 0.48;
         height: 12px * root.font-scale;
         text: root.label;
         color: #d0d0d0;
@@ -33,28 +33,29 @@ component MetricChart inherits Rectangle {
         overflow: elide;
     }
     Text {
-        x: 8px * root.font-scale;
-        y: 4px * root.font-scale;
-        width: root.width - 16px * root.font-scale;
+        x: root.width * 0.52;
+        y: 4px;
+        width: root.width * 0.44 - 8px;
         height: 14px * root.font-scale;
         text: root.reading;
         color: root.line-color;
         font-size: 10px * root.font-scale;
         font-weight: 700;
         horizontal-alignment: right;
+        overflow: elide;
     }
 
     plot := Rectangle {
-        x: 8px * root.font-scale;
-        y: 22px * root.font-scale;
-        width: root.width - 16px * root.font-scale;
-        height: root.height - 29px * root.font-scale;
+        x: 8px;
+        y: max(22px, 10px + 12px * root.font-scale);
+        width: root.width - 16px;
+        height: max(1px, root.height - plot.y - 7px);
         background: #252525;
 
         for level in [1.0, 0.5, 0.0] : Rectangle {
-            y: (plot.height - 1px * root.font-scale) * (1 - level);
+            y: (plot.height - 1px) * (1 - level);
             width: plot.width;
-            height: 1px * root.font-scale;
+            height: 1px;
             background: #3a3a3a;
         }
 
@@ -75,7 +76,7 @@ component MetricChart inherits Rectangle {
             commands: root.area-commands;
             fill: root.area-color;
             stroke: transparent;
-            stroke-width: 0px;
+            stroke-width: 1.5px;
         }
 
         if root.samples.length > 0 : Path {
@@ -85,15 +86,15 @@ component MetricChart inherits Rectangle {
             viewbox-height: 100;
             commands: root.line-commands;
             stroke: root.line-color;
-            stroke-width: 1.5px * root.font-scale;
+            stroke-width: 1.5px;
         }
 
         if root.samples.length == 1 : Rectangle {
-            x: root.sample-positions[0] * plot.width / root.plot-viewbox-width - 2px * root.font-scale;
-            y: (100 - root.samples[0] * 100 / root.maximum) * plot.height / 100 - 2px * root.font-scale;
-            width: 4px * root.font-scale;
-            height: 4px * root.font-scale;
-            border-radius: 2px * root.font-scale;
+            x: root.sample-positions[0] * plot.width / root.plot-viewbox-width - 2px;
+            y: (100 - root.samples[0] * 100 / root.maximum) * plot.height / 100 - 2px;
+            width: 4px;
+            height: 4px;
+            border-radius: 2px;
             background: root.line-color;
         }
     }
@@ -103,14 +104,19 @@ export component MainWindow inherits Window {
     no-frame: true;
     always-on-top: true;
     title: "pantau";
-    preferred-width: 500px * root.font-scale;
-    preferred-height: 597px * root.font-scale;
+    min-width: 360px;
+    min-height: 180px;
+    preferred-width: 500px;
+    preferred-height: 188px;
     background: #202020;
     default-font-family: "JetBrains Mono";
 
     callback drag(length, length);
+    callback resize-by(length, length);
     callback chart-width-changed(float);
     callback zoom(int);
+    out property <length> section-title-y: max(36px, 13px + 16px * root.font-scale);
+    out property <length> charts-top: root.section-title-y + 12px * root.font-scale + 4px;
 
     in property <[float]> core-samples;
     in property <[float]> core-sample-positions;
@@ -161,35 +167,35 @@ export component MainWindow inherits Window {
     }
 
     Rectangle {
-        border-width: 1px * root.font-scale;
+        border-width: 1px;
         border-color: #484848;
         background: transparent;
     }
 
     Path {
-        x: 10px * root.font-scale;
-        y: 9px * root.font-scale;
-        width: 18px * root.font-scale;
-        height: 18px * root.font-scale;
+        x: 10px;
+        y: 9px;
+        width: 18px;
+        height: 18px;
         viewbox-width: 20;
         viewbox-height: 20;
         commands: "M 2 12 L 7 7 L 10 11 L 16 3 L 19 6";
         stroke: #43d17d;
-        stroke-width: 2.5px * root.font-scale;
+        stroke-width: 2.5px;
     }
     Rectangle {
-        x: 9px * root.font-scale;
-        y: 8px * root.font-scale;
-        width: 20px * root.font-scale;
-        height: 20px * root.font-scale;
-        border-radius: 4px * root.font-scale;
-        border-width: 1px * root.font-scale;
+        x: 9px;
+        y: 8px;
+        width: 20px;
+        height: 20px;
+        border-radius: 4px;
+        border-width: 1px;
         border-color: #5a5a5a;
         background: transparent;
     }
     Text {
-        x: 34px * root.font-scale;
-        y: 9px * root.font-scale;
+        x: 34px;
+        y: 9px;
         height: 16px * root.font-scale;
         text: "pantau";
         color: white;
@@ -197,17 +203,17 @@ export component MainWindow inherits Window {
         font-weight: 700;
     }
     Text {
-        x: 84px * root.font-scale;
-        y: 11px * root.font-scale;
+        x: 84px;
+        y: 11px;
         height: 12px * root.font-scale;
         text: "v0.1";
         color: #a0a0a0;
         font-size: 8px * root.font-scale;
     }
     Text {
-        x: 292px * root.font-scale;
-        y: 11px * root.font-scale;
-        width: 198px * root.font-scale;
+        x: 120px;
+        y: 11px;
+        width: root.width - 132px;
         height: 12px * root.font-scale;
         text: root.status;
         color: #8a8a8a;
@@ -216,31 +222,33 @@ export component MainWindow inherits Window {
         overflow: elide;
     }
     Text {
-        x: 12px * root.font-scale;
-        y: 45px * root.font-scale;
-        width: 250px * root.font-scale;
-        height: 10px * root.font-scale;
+        x: 12px;
+        y: root.section-title-y;
+        width: (root.width - 24px) * 0.55;
+        height: 12px * root.font-scale;
         text: "CPU i3-6100 dan memori";
         color: white;
         font-size: 9px * root.font-scale;
         font-weight: 700;
+        overflow: elide;
     }
     Text {
-        x: 265px * root.font-scale;
-        y: 45px * root.font-scale;
-        width: 225px * root.font-scale;
-        height: 10px * root.font-scale;
+        x: 12px + (root.width - 24px) * 0.58;
+        y: root.section-title-y;
+        width: (root.width - 24px) * 0.42;
+        height: 12px * root.font-scale;
         text: "Kipas CPU " + root.fan-reading;
         color: #c8c8c8;
         font-size: 8px * root.font-scale;
         horizontal-alignment: right;
+        overflow: elide;
     }
 
     core-chart := MetricChart {
-        x: 10px * root.font-scale;
-        y: 52px * root.font-scale;
-        width: 237px * root.font-scale;
-        height: 62px * root.font-scale;
+        x: 10px;
+        y: root.charts-top;
+        width: (root.width - 26px) / 2;
+        height: (root.height - root.charts-top - 12px) / 2;
         font-scale: root.font-scale;
         label: "Beban CPU";
         reading: root.core-reading;
@@ -255,10 +263,10 @@ export component MainWindow inherits Window {
         chart-width-changed(width) => { root.chart-width-changed(width); }
     }
     temperature-chart := MetricChart {
-        x: 253px * root.font-scale;
-        y: 52px * root.font-scale;
-        width: 237px * root.font-scale;
-        height: 62px * root.font-scale;
+        x: root.width / 2 + 3px;
+        y: root.charts-top;
+        width: (root.width - 26px) / 2;
+        height: (root.height - root.charts-top - 12px) / 2;
         font-scale: root.font-scale;
         label: "Suhu core";
         reading: root.temperature-reading;
@@ -273,10 +281,10 @@ export component MainWindow inherits Window {
         chart-width-changed(width) => { root.chart-width-changed(width); }
     }
     power-chart := MetricChart {
-        x: 10px * root.font-scale;
-        y: 119px * root.font-scale;
-        width: 237px * root.font-scale;
-        height: 62px * root.font-scale;
+        x: 10px;
+        y: root.charts-top + (root.height - root.charts-top - 12px) / 2 + 5px;
+        width: (root.width - 26px) / 2;
+        height: (root.height - root.charts-top - 12px) / 2;
         font-scale: root.font-scale;
         label: "Daya package";
         reading: root.power-reading;
@@ -291,15 +299,15 @@ export component MainWindow inherits Window {
         chart-width-changed(width) => { root.chart-width-changed(width); }
     }
     memory-chart := MetricChart {
-        x: 253px * root.font-scale;
-        y: 119px * root.font-scale;
-        width: 237px * root.font-scale;
-        height: 62px * root.font-scale;
+        x: root.width / 2 + 3px;
+        y: root.charts-top + (root.height - root.charts-top - 12px) / 2 + 5px;
+        width: (root.width - 26px) / 2;
+        height: (root.height - root.charts-top - 12px) / 2;
         font-scale: root.font-scale;
-        label: "Memori virtual";
+        label: "Memori";
         reading: root.memory-reading;
-        axis-maximum: "16500";
-        maximum: 16500;
+        axis-maximum: "100";
+        maximum: 100;
         samples: root.memory-samples;
         sample-positions: root.memory-sample-positions;
         line-commands: root.memory-line-commands;
@@ -307,5 +315,39 @@ export component MainWindow inherits Window {
         line-color: #ffca47;
         area-color: #ffca4726;
         chart-width-changed(width) => { root.chart-width-changed(width); }
+    }
+
+    TouchArea {
+        x: root.width - 16px;
+        y: root.height - 16px;
+        width: 16px;
+        height: 16px;
+        property <length> sx;
+        property <length> sy;
+        mouse-cursor: MouseCursor.nwse-resize;
+
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                self.sx = self.mouse-x;
+                self.sy = self.mouse-y;
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.resize-by(self.mouse-x - self.sx, self.mouse-y - self.sy);
+            }
+        }
+
+        Path {
+            x: 5px;
+            y: 5px;
+            width: 8px;
+            height: 8px;
+            viewbox-width: 8;
+            viewbox-height: 8;
+            commands: "M 8 0 L 8 8 L 0 8";
+            stroke: #777777;
+            stroke-width: 1px;
+        }
     }
 }
