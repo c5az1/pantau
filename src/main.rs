@@ -8,7 +8,7 @@ slint::include_modules!();
 const HISTORY_CAPACITY: usize = 60;
 
 fn next_font_scale(current: f32, direction: i32) -> f32 {
-    (((current + direction as f32 * 0.1) * 10.0).round() / 10.0).clamp(0.8, 1.2)
+    (((current + direction as f32 * 0.1) * 10.0).round() / 10.0).clamp(0.8, 2.0)
 }
 
 #[derive(Default)]
@@ -77,14 +77,9 @@ fn set_chart_data(ui: &MainWindow, histories: &ChartHistories, width: f32) {
     ui.set_memory_area_commands(area.into());
 }
 
-fn window_size(ui: &MainWindow) -> (f32, f32) {
-    let window = ui.window();
-    let (scale, size) = (window.scale_factor(), window.size());
-    (size.width as f32 / scale, size.height as f32 / scale)
-}
-
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
+    ui.window().set_size(LogicalSize::new(500.0, 597.0));
     let history = Rc::new(RefCell::new(ChartHistories::default()));
     ui.set_core_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
     ui.set_temperature_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
@@ -109,20 +104,12 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     let weak_ui = ui.as_weak();
-    ui.on_resize_by(move |dx, dy| {
-        if let Some(ui) = weak_ui.upgrade() {
-            let (width, height) = window_size(&ui);
-            ui.window().set_size(LogicalSize::new(
-                (width + dx).max(640.0),
-                (height + dy).max(480.0),
-            ));
-        }
-    });
-
-    let weak_ui = ui.as_weak();
     ui.on_zoom(move |direction| {
         if let Some(ui) = weak_ui.upgrade() {
-            ui.set_font_scale(next_font_scale(ui.get_font_scale(), direction));
+            let scale = next_font_scale(ui.get_font_scale(), direction);
+            ui.set_font_scale(scale);
+            ui.window()
+                .set_size(LogicalSize::new(500.0 * scale, 597.0 * scale));
         }
     });
 
@@ -245,10 +232,10 @@ mod tests {
     use std::collections::VecDeque;
 
     #[test]
-    fn font_scale_steps_and_stays_within_layout_safe_bounds() {
+    fn font_scale_steps_and_stays_within_requested_bounds() {
         assert_eq!(next_font_scale(1.0, 1), 1.1);
         assert_eq!(next_font_scale(1.0, -1), 0.9);
-        assert_eq!(next_font_scale(1.2, 1), 1.2);
+        assert_eq!(next_font_scale(2.0, 1), 2.0);
         assert_eq!(next_font_scale(0.8, -1), 0.8);
     }
 

@@ -10,99 +10,91 @@ component MetricChart inherits Rectangle {
     in property <string> area-commands;
     in property <color> line-color;
     in property <color> area-color;
-    out property <float> plot-viewbox-width: 100 * (plot.width - 44px * root.font-scale) / plot.height;
+    out property <float> plot-viewbox-width: 100 * plot.width / plot.height;
     callback chart-width-changed(float);
 
     changed plot-viewbox-width => {
         root.chart-width-changed(root.plot-viewbox-width);
     }
 
-    min-width: 0px;
     background: #2b2b2b;
-    border-radius: 8px;
-    border-width: 1px;
+    border-radius: 3px * root.font-scale;
+    border-width: 1px * root.font-scale;
     border-color: #3e3e3e;
 
-    VerticalLayout {
-        padding: 14px * root.font-scale;
-        spacing: 8px * root.font-scale;
+    Text {
+        x: 8px * root.font-scale;
+        y: 5px * root.font-scale;
+        width: root.width - 16px * root.font-scale;
+        height: 12px * root.font-scale;
+        text: root.label;
+        color: #d0d0d0;
+        font-size: 8px * root.font-scale;
+        overflow: elide;
+    }
+    Text {
+        x: 8px * root.font-scale;
+        y: 4px * root.font-scale;
+        width: root.width - 16px * root.font-scale;
+        height: 14px * root.font-scale;
+        text: root.reading;
+        color: root.line-color;
+        font-size: 10px * root.font-scale;
+        font-weight: 700;
+        horizontal-alignment: right;
+    }
 
-        HorizontalLayout {
-            spacing: 8px * root.font-scale;
-            Text {
-                horizontal-stretch: 1;
-                text: root.label;
-                color: #d0d0d0;
-                font-size: 15px * root.font-scale;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-            Text {
-                text: root.reading;
-                color: root.line-color;
-                font-size: 18px * root.font-scale;
-                font-weight: 700;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-            }
+    plot := Rectangle {
+        x: 8px * root.font-scale;
+        y: 22px * root.font-scale;
+        width: root.width - 16px * root.font-scale;
+        height: root.height - 29px * root.font-scale;
+        background: #252525;
+
+        for level in [1.0, 0.5, 0.0] : Rectangle {
+            y: (plot.height - 1px * root.font-scale) * (1 - level);
+            width: plot.width;
+            height: 1px * root.font-scale;
+            background: #3a3a3a;
         }
 
-        plot := Rectangle {
-            vertical-stretch: 1;
-            min-height: 70px * root.font-scale;
-            background: #252525;
+        Text {
+            x: 0px;
+            y: 0px;
+            width: plot.width;
+            text: root.axis-maximum;
+            color: #888888;
+            font-size: 6px * root.font-scale;
+        }
 
-            for level in [1.0, 0.5, 0.0] : Rectangle {
-                x: 38px * root.font-scale;
-                y: (plot.height - 1px) * (1 - level);
-                width: plot.width - 38px * root.font-scale;
-                height: 1px;
-                background: #3a3a3a;
-            }
+        if root.samples.length > 0 : Path {
+            width: plot.width;
+            height: plot.height;
+            viewbox-width: root.plot-viewbox-width;
+            viewbox-height: 100;
+            commands: root.area-commands;
+            fill: root.area-color;
+            stroke: transparent;
+            stroke-width: 0px;
+        }
 
-            Text {
-                x: 0px;
-                y: -7px * root.font-scale;
-                width: 32px * root.font-scale;
-                text: root.axis-maximum;
-                color: #888888;
-                font-size: 10px * root.font-scale;
-                horizontal-alignment: right;
-            }
+        if root.samples.length > 0 : Path {
+            width: plot.width;
+            height: plot.height;
+            viewbox-width: root.plot-viewbox-width;
+            viewbox-height: 100;
+            commands: root.line-commands;
+            stroke: root.line-color;
+            stroke-width: 1.5px * root.font-scale;
+        }
 
-            if root.samples.length > 0 : Path {
-                x: 40px * root.font-scale;
-                y: 0px;
-                width: plot.width - 44px * root.font-scale;
-                height: plot.height;
-                viewbox-width: root.plot-viewbox-width;
-                viewbox-height: 100;
-                commands: root.area-commands;
-                fill: root.area-color;
-                stroke: transparent;
-                stroke-width: 0px;
-            }
-
-            if root.samples.length > 0 : Path {
-                x: 40px * root.font-scale;
-                y: 0px;
-                width: plot.width - 44px * root.font-scale;
-                height: plot.height;
-                viewbox-width: root.plot-viewbox-width;
-                viewbox-height: 100;
-                commands: root.line-commands;
-                stroke: root.line-color;
-                stroke-width: 2px;
-            }
-
-            if root.samples.length == 1 : Rectangle {
-                x: 40px * root.font-scale + root.sample-positions[0] * (plot.width - 44px * root.font-scale) / root.plot-viewbox-width - 2px;
-                y: (100 - root.samples[0] * 100 / root.maximum) * plot.height / 100 - 2px;
-                width: 4px;
-                height: 4px;
-                border-radius: 2px;
-                background: root.line-color;
-            }
+        if root.samples.length == 1 : Rectangle {
+            x: root.sample-positions[0] * plot.width / root.plot-viewbox-width - 2px * root.font-scale;
+            y: (100 - root.samples[0] * 100 / root.maximum) * plot.height / 100 - 2px * root.font-scale;
+            width: 4px * root.font-scale;
+            height: 4px * root.font-scale;
+            border-radius: 2px * root.font-scale;
+            background: root.line-color;
         }
     }
 }
@@ -111,15 +103,12 @@ export component MainWindow inherits Window {
     no-frame: true;
     always-on-top: true;
     title: "pantau";
-    min-width: 640px;
-    min-height: 480px;
-    preferred-width: 820px;
-    preferred-height: 540px;
+    preferred-width: 500px * root.font-scale;
+    preferred-height: 597px * root.font-scale;
     background: #202020;
     default-font-family: "JetBrains Mono";
 
     callback drag(length, length);
-    callback resize-by(length, length);
     callback chart-width-changed(float);
     callback zoom(int);
 
@@ -172,161 +161,151 @@ export component MainWindow inherits Window {
     }
 
     Rectangle {
-        border-width: 1px;
+        border-width: 1px * root.font-scale;
         border-color: #484848;
         background: transparent;
     }
 
-    VerticalLayout {
-        padding: 18px * root.font-scale;
-        spacing: 14px * root.font-scale;
-
-        HorizontalLayout {
-            spacing: 10px * root.font-scale;
-            Text {
-                text: "pantau";
-                color: white;
-                font-size: 24px * root.font-scale;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-            Text {
-                text: "v0.1";
-                color: #a0a0a0;
-                font-size: 14px * root.font-scale;
-                vertical-alignment: center;
-            }
-            Text {
-                horizontal-stretch: 1;
-                text: root.status;
-                color: #8a8a8a;
-                font-size: 12px * root.font-scale;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-        }
-
-        HorizontalLayout {
-            spacing: 8px * root.font-scale;
-            Text {
-                text: "CPU i3-6100 dan memori";
-                color: white;
-                font-size: 18px * root.font-scale;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-            Text {
-                horizontal-stretch: 1;
-                text: "CPU FAN  " + root.fan-reading;
-                color: #c8c8c8;
-                font-size: 16px * root.font-scale;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-            }
-        }
-
-        VerticalLayout {
-            vertical-stretch: 1;
-            spacing: 12px * root.font-scale;
-
-            HorizontalLayout {
-                vertical-stretch: 1;
-                spacing: 12px * root.font-scale;
-
-                core-chart := MetricChart {
-                    horizontal-stretch: 1;
-                    font-scale: root.font-scale;
-                    label: "Beban CPU";
-                    reading: root.core-reading;
-                    axis-maximum: "100";
-                    maximum: 100;
-                    samples: root.core-samples;
-                    sample-positions: root.core-sample-positions;
-                    line-commands: root.core-line-commands;
-                    area-commands: root.core-area-commands;
-                    line-color: #4fc3f7;
-                    area-color: #4fc3f726;
-                    chart-width-changed(width) => { root.chart-width-changed(width); }
-                }
-                temperature-chart := MetricChart {
-                    horizontal-stretch: 1;
-                    font-scale: root.font-scale;
-                    label: "Suhu core";
-                    reading: root.temperature-reading;
-                    axis-maximum: "100";
-                    maximum: 100;
-                    samples: root.temperature-samples;
-                    sample-positions: root.temperature-sample-positions;
-                    line-commands: root.temperature-line-commands;
-                    area-commands: root.temperature-area-commands;
-                    line-color: #4fc3f7;
-                    area-color: #4fc3f726;
-                    chart-width-changed(width) => { root.chart-width-changed(width); }
-                }
-            }
-
-            HorizontalLayout {
-                vertical-stretch: 1;
-                spacing: 12px * root.font-scale;
-
-                power-chart := MetricChart {
-                    horizontal-stretch: 1;
-                    font-scale: root.font-scale;
-                    label: "Daya package";
-                    reading: root.power-reading;
-                    axis-maximum: "60";
-                    maximum: 60;
-                    samples: root.power-samples;
-                    sample-positions: root.power-sample-positions;
-                    line-commands: root.power-line-commands;
-                    area-commands: root.power-area-commands;
-                    line-color: #ffca47;
-                    area-color: #ffca4726;
-                    chart-width-changed(width) => { root.chart-width-changed(width); }
-                }
-                memory-chart := MetricChart {
-                    horizontal-stretch: 1;
-                    font-scale: root.font-scale;
-                    label: "Memori virtual";
-                    reading: root.memory-reading;
-                    axis-maximum: "16500";
-                    maximum: 16500;
-                    samples: root.memory-samples;
-                    sample-positions: root.memory-sample-positions;
-                    line-commands: root.memory-line-commands;
-                    area-commands: root.memory-area-commands;
-                    line-color: #ffca47;
-                    area-color: #ffca4726;
-                    chart-width-changed(width) => { root.chart-width-changed(width); }
-                }
-            }
-        }
+    Path {
+        x: 10px * root.font-scale;
+        y: 9px * root.font-scale;
+        width: 18px * root.font-scale;
+        height: 18px * root.font-scale;
+        viewbox-width: 20;
+        viewbox-height: 20;
+        commands: "M 2 12 L 7 7 L 10 11 L 16 3 L 19 6";
+        stroke: #43d17d;
+        stroke-width: 2.5px * root.font-scale;
+    }
+    Rectangle {
+        x: 9px * root.font-scale;
+        y: 8px * root.font-scale;
+        width: 20px * root.font-scale;
+        height: 20px * root.font-scale;
+        border-radius: 4px * root.font-scale;
+        border-width: 1px * root.font-scale;
+        border-color: #5a5a5a;
+        background: transparent;
+    }
+    Text {
+        x: 34px * root.font-scale;
+        y: 9px * root.font-scale;
+        height: 16px * root.font-scale;
+        text: "pantau";
+        color: white;
+        font-size: 12px * root.font-scale;
+        font-weight: 700;
+    }
+    Text {
+        x: 84px * root.font-scale;
+        y: 11px * root.font-scale;
+        height: 12px * root.font-scale;
+        text: "v0.1";
+        color: #a0a0a0;
+        font-size: 8px * root.font-scale;
+    }
+    Text {
+        x: 292px * root.font-scale;
+        y: 11px * root.font-scale;
+        width: 198px * root.font-scale;
+        height: 12px * root.font-scale;
+        text: root.status;
+        color: #8a8a8a;
+        font-size: 8px * root.font-scale;
+        horizontal-alignment: right;
+        overflow: elide;
+    }
+    Text {
+        x: 12px * root.font-scale;
+        y: 45px * root.font-scale;
+        width: 250px * root.font-scale;
+        height: 10px * root.font-scale;
+        text: "CPU i3-6100 dan memori";
+        color: white;
+        font-size: 9px * root.font-scale;
+        font-weight: 700;
+    }
+    Text {
+        x: 265px * root.font-scale;
+        y: 45px * root.font-scale;
+        width: 225px * root.font-scale;
+        height: 10px * root.font-scale;
+        text: "Kipas CPU " + root.fan-reading;
+        color: #c8c8c8;
+        font-size: 8px * root.font-scale;
+        horizontal-alignment: right;
     }
 
-    Rectangle {
-        x: root.width - 16px;
-        y: root.height - 16px;
-        width: 16px;
-        height: 16px;
-        Rectangle { x: 6px; y: 10px; width: 2px; height: 2px; background: #6a6a6a; }
-        Rectangle { x: 10px; y: 6px; width: 2px; height: 2px; background: #6a6a6a; }
-        Rectangle { x: 10px; y: 10px; width: 2px; height: 2px; background: #6a6a6a; }
-        TouchArea {
-            property <length> sx;
-            property <length> sy;
-            mouse-cursor: MouseCursor.nwse-resize;
-            pointer-event(e) => {
-                if e.kind == PointerEventKind.down {
-                    self.sx = self.mouse-x;
-                    self.sy = self.mouse-y;
-                }
-            }
-            moved => {
-                if self.pressed {
-                    root.resize-by(self.mouse-x - self.sx, self.mouse-y - self.sy);
-                }
-            }
-        }
+    core-chart := MetricChart {
+        x: 10px * root.font-scale;
+        y: 52px * root.font-scale;
+        width: 237px * root.font-scale;
+        height: 62px * root.font-scale;
+        font-scale: root.font-scale;
+        label: "Beban CPU";
+        reading: root.core-reading;
+        axis-maximum: "100";
+        maximum: 100;
+        samples: root.core-samples;
+        sample-positions: root.core-sample-positions;
+        line-commands: root.core-line-commands;
+        area-commands: root.core-area-commands;
+        line-color: #4fc3f7;
+        area-color: #4fc3f726;
+        chart-width-changed(width) => { root.chart-width-changed(width); }
+    }
+    temperature-chart := MetricChart {
+        x: 253px * root.font-scale;
+        y: 52px * root.font-scale;
+        width: 237px * root.font-scale;
+        height: 62px * root.font-scale;
+        font-scale: root.font-scale;
+        label: "Suhu core";
+        reading: root.temperature-reading;
+        axis-maximum: "100";
+        maximum: 100;
+        samples: root.temperature-samples;
+        sample-positions: root.temperature-sample-positions;
+        line-commands: root.temperature-line-commands;
+        area-commands: root.temperature-area-commands;
+        line-color: #4fc3f7;
+        area-color: #4fc3f726;
+        chart-width-changed(width) => { root.chart-width-changed(width); }
+    }
+    power-chart := MetricChart {
+        x: 10px * root.font-scale;
+        y: 119px * root.font-scale;
+        width: 237px * root.font-scale;
+        height: 62px * root.font-scale;
+        font-scale: root.font-scale;
+        label: "Daya package";
+        reading: root.power-reading;
+        axis-maximum: "60";
+        maximum: 60;
+        samples: root.power-samples;
+        sample-positions: root.power-sample-positions;
+        line-commands: root.power-line-commands;
+        area-commands: root.power-area-commands;
+        line-color: #ffca47;
+        area-color: #ffca4726;
+        chart-width-changed(width) => { root.chart-width-changed(width); }
+    }
+    memory-chart := MetricChart {
+        x: 253px * root.font-scale;
+        y: 119px * root.font-scale;
+        width: 237px * root.font-scale;
+        height: 62px * root.font-scale;
+        font-scale: root.font-scale;
+        label: "Memori virtual";
+        reading: root.memory-reading;
+        axis-maximum: "16500";
+        maximum: 16500;
+        samples: root.memory-samples;
+        sample-positions: root.memory-sample-positions;
+        line-commands: root.memory-line-commands;
+        area-commands: root.memory-area-commands;
+        line-color: #ffca47;
+        area-color: #ffca4726;
+        chart-width-changed(width) => { root.chart-width-changed(width); }
     }
 }
