@@ -105,18 +105,24 @@ export component MainWindow inherits Window {
     always-on-top: true;
     title: "pantau";
     min-width: 360px;
-    min-height: 180px;
+    min-height: 440px;
     preferred-width: 500px;
-    preferred-height: 188px;
+    preferred-height: 500px;
     background: #202020;
     default-font-family: "JetBrains Mono";
 
     callback drag(length, length);
     callback resize-by(length, length);
     callback chart-width-changed(float);
+    callback gpu-chart-width-changed(float);
+    callback measured-chart-width-changed(float);
     callback zoom(int);
     out property <length> section-title-y: max(36px, 13px + 16px * root.font-scale);
     out property <length> charts-top: root.section-title-y + 12px * root.font-scale + 4px;
+    out property <length> chart-row-height: max(1px, (root.height - root.charts-top - 12px * root.font-scale - 44px) / 5);
+    out property <length> gpu-title-y: root.charts-top + 2 * root.chart-row-height + 13px;
+    out property <length> gpu-charts-top: root.gpu-title-y + 12px * root.font-scale + 4px;
+    out property <length> gpu-column-width: (root.width - 32px) / 3;
 
     in property <[float]> core-samples;
     in property <[float]> core-sample-positions;
@@ -134,14 +140,58 @@ export component MainWindow inherits Window {
     in property <[float]> memory-sample-positions;
     in property <string> memory-line-commands;
     in property <string> memory-area-commands;
+    in property <[float]> p106-load-samples;
+    in property <[float]> p106-load-sample-positions;
+    in property <string> p106-load-line-commands;
+    in property <string> p106-load-area-commands;
+    in property <[float]> p106-temperature-samples;
+    in property <[float]> p106-temperature-sample-positions;
+    in property <string> p106-temperature-line-commands;
+    in property <string> p106-temperature-area-commands;
+    in property <[float]> p106-power-samples;
+    in property <[float]> p106-power-sample-positions;
+    in property <string> p106-power-line-commands;
+    in property <string> p106-power-area-commands;
+    in property <[float]> hd6670-load-samples;
+    in property <[float]> hd6670-load-sample-positions;
+    in property <string> hd6670-load-line-commands;
+    in property <string> hd6670-load-area-commands;
+    in property <[float]> hd6670-temperature-samples;
+    in property <[float]> hd6670-temperature-sample-positions;
+    in property <string> hd6670-temperature-line-commands;
+    in property <string> hd6670-temperature-area-commands;
+    in property <[float]> intel-load-samples;
+    in property <[float]> intel-load-sample-positions;
+    in property <string> intel-load-line-commands;
+    in property <string> intel-load-area-commands;
+    in property <[float]> intel-memory-samples;
+    in property <[float]> intel-memory-sample-positions;
+    in property <string> intel-memory-line-commands;
+    in property <string> intel-memory-area-commands;
+    in property <[float]> measured-power-samples;
+    in property <[float]> measured-power-sample-positions;
+    in property <string> measured-power-line-commands;
+    in property <string> measured-power-area-commands;
     in property <string> core-reading;
     in property <string> temperature-reading;
     in property <string> power-reading;
     in property <string> memory-reading;
     in property <string> fan-reading;
+    in property <string> p106-load-reading;
+    in property <string> p106-temperature-reading;
+    in property <string> p106-power-reading;
+    in property <string> hd6670-load-reading;
+    in property <string> hd6670-temperature-reading;
+    in property <string> intel-load-reading;
+    in property <string> intel-memory-reading;
+    in property <string> measured-power-reading;
+    in property <string> gpu-fan-reading;
+    in property <string> p106-fan-reading;
     in property <string> status;
     in-out property <float> font-scale: 1;
     out property <float> plot-viewbox-width: core-chart.plot-viewbox-width;
+    out property <float> gpu-plot-viewbox-width: p106-load-chart.plot-viewbox-width;
+    out property <float> measured-plot-viewbox-width: measured-power-chart.plot-viewbox-width;
 
     TouchArea {
         property <length> sx;
@@ -193,27 +243,29 @@ export component MainWindow inherits Window {
         border-color: #5a5a5a;
         background: transparent;
     }
-    Text {
+    title-text := Text {
         x: 34px;
         y: 9px;
+        width: title-text.preferred-width;
         height: 16px * root.font-scale;
         text: "pantau";
         color: white;
         font-size: 12px * root.font-scale;
         font-weight: 700;
     }
-    Text {
-        x: 84px;
+    version-text := Text {
+        x: title-text.x + title-text.width + 6px * root.font-scale;
         y: 11px;
+        width: version-text.preferred-width;
         height: 12px * root.font-scale;
         text: "v0.1";
         color: #a0a0a0;
         font-size: 8px * root.font-scale;
     }
-    Text {
-        x: 120px;
+    status-text := Text {
+        x: max(120px, version-text.x + version-text.width + 6px * root.font-scale);
         y: 11px;
-        width: root.width - 132px;
+        width: root.width - status-text.x - 12px;
         height: 12px * root.font-scale;
         text: root.status;
         color: #8a8a8a;
@@ -248,7 +300,7 @@ export component MainWindow inherits Window {
         x: 10px;
         y: root.charts-top;
         width: (root.width - 26px) / 2;
-        height: (root.height - root.charts-top - 12px) / 2;
+        height: root.chart-row-height;
         font-scale: root.font-scale;
         label: "Beban CPU";
         reading: root.core-reading;
@@ -266,7 +318,7 @@ export component MainWindow inherits Window {
         x: root.width / 2 + 3px;
         y: root.charts-top;
         width: (root.width - 26px) / 2;
-        height: (root.height - root.charts-top - 12px) / 2;
+        height: root.chart-row-height;
         font-scale: root.font-scale;
         label: "Suhu core";
         reading: root.temperature-reading;
@@ -282,9 +334,9 @@ export component MainWindow inherits Window {
     }
     power-chart := MetricChart {
         x: 10px;
-        y: root.charts-top + (root.height - root.charts-top - 12px) / 2 + 5px;
+        y: root.charts-top + root.chart-row-height + 5px;
         width: (root.width - 26px) / 2;
-        height: (root.height - root.charts-top - 12px) / 2;
+        height: root.chart-row-height;
         font-scale: root.font-scale;
         label: "Daya package";
         reading: root.power-reading;
@@ -300,9 +352,9 @@ export component MainWindow inherits Window {
     }
     memory-chart := MetricChart {
         x: root.width / 2 + 3px;
-        y: root.charts-top + (root.height - root.charts-top - 12px) / 2 + 5px;
+        y: root.charts-top + root.chart-row-height + 5px;
         width: (root.width - 26px) / 2;
-        height: (root.height - root.charts-top - 12px) / 2;
+        height: root.chart-row-height;
         font-scale: root.font-scale;
         label: "Memori";
         reading: root.memory-reading;
@@ -315,6 +367,193 @@ export component MainWindow inherits Window {
         line-color: #ffca47;
         area-color: #ffca4726;
         chart-width-changed(width) => { root.chart-width-changed(width); }
+    }
+
+    Text {
+        x: 10px;
+        y: root.gpu-title-y;
+        width: root.gpu-column-width * 0.58;
+        height: 12px * root.font-scale;
+        text: "P106-100";
+        color: #4ccc7d;
+        font-size: 9px * root.font-scale;
+        font-weight: 700;
+    }
+    Text {
+        x: 10px + root.gpu-column-width * 0.58;
+        y: root.gpu-title-y;
+        width: root.gpu-column-width * 0.42;
+        height: 12px * root.font-scale;
+        text: root.gpu-fan-reading + " RPM · " + root.p106-fan-reading + "%";
+        color: #c8c8c8;
+        font-size: 6px * root.font-scale;
+        horizontal-alignment: right;
+        overflow: elide;
+    }
+    Text {
+        x: 10px + root.gpu-column-width + 6px;
+        y: root.gpu-title-y;
+        width: root.gpu-column-width;
+        height: 12px * root.font-scale;
+        text: "HD 6670";
+        color: #ed5959;
+        font-size: 9px * root.font-scale;
+        font-weight: 700;
+    }
+    Text {
+        x: 10px + 2 * (root.gpu-column-width + 6px);
+        y: root.gpu-title-y;
+        width: root.gpu-column-width;
+        height: 12px * root.font-scale;
+        text: "Intel HD 530";
+        color: #4cc2ff;
+        font-size: 9px * root.font-scale;
+        font-weight: 700;
+    }
+
+    p106-load-chart := MetricChart {
+        x: 10px;
+        y: root.gpu-charts-top;
+        width: root.gpu-column-width;
+        height: root.chart-row-height;
+        font-scale: root.font-scale;
+        label: "Beban";
+        reading: root.p106-load-reading;
+        axis-maximum: "100";
+        maximum: 100;
+        samples: root.p106-load-samples;
+        sample-positions: root.p106-load-sample-positions;
+        line-commands: root.p106-load-line-commands;
+        area-commands: root.p106-load-area-commands;
+        line-color: #4ccc7d;
+        area-color: #4ccc7d26;
+        chart-width-changed(width) => { root.gpu-chart-width-changed(width); }
+    }
+    hd6670-load-chart := MetricChart {
+        x: 10px + root.gpu-column-width + 6px;
+        y: root.gpu-charts-top;
+        width: root.gpu-column-width;
+        height: root.chart-row-height;
+        font-scale: root.font-scale;
+        label: "Beban D3D";
+        reading: root.hd6670-load-reading;
+        axis-maximum: "100";
+        maximum: 100;
+        samples: root.hd6670-load-samples;
+        sample-positions: root.hd6670-load-sample-positions;
+        line-commands: root.hd6670-load-line-commands;
+        area-commands: root.hd6670-load-area-commands;
+        line-color: #ed5959;
+        area-color: #ed595926;
+        chart-width-changed(width) => { root.gpu-chart-width-changed(width); }
+    }
+    intel-load-chart := MetricChart {
+        x: 10px + 2 * (root.gpu-column-width + 6px);
+        y: root.gpu-charts-top;
+        width: root.gpu-column-width;
+        height: root.chart-row-height;
+        font-scale: root.font-scale;
+        label: "Beban D3D";
+        reading: root.intel-load-reading;
+        axis-maximum: "100";
+        maximum: 100;
+        samples: root.intel-load-samples;
+        sample-positions: root.intel-load-sample-positions;
+        line-commands: root.intel-load-line-commands;
+        area-commands: root.intel-load-area-commands;
+        line-color: #4cc2ff;
+        area-color: #4cc2ff26;
+        chart-width-changed(width) => { root.gpu-chart-width-changed(width); }
+    }
+    p106-temperature-chart := MetricChart {
+        x: 10px;
+        y: root.gpu-charts-top + root.chart-row-height + 5px;
+        width: root.gpu-column-width;
+        height: root.chart-row-height;
+        font-scale: root.font-scale;
+        label: "Suhu";
+        reading: root.p106-temperature-reading;
+        axis-maximum: "100";
+        maximum: 100;
+        samples: root.p106-temperature-samples;
+        sample-positions: root.p106-temperature-sample-positions;
+        line-commands: root.p106-temperature-line-commands;
+        area-commands: root.p106-temperature-area-commands;
+        line-color: #4ccc7d;
+        area-color: #4ccc7d26;
+        chart-width-changed(width) => { root.gpu-chart-width-changed(width); }
+    }
+    hd6670-temperature-chart := MetricChart {
+        x: 10px + root.gpu-column-width + 6px;
+        y: root.gpu-charts-top + root.chart-row-height + 5px;
+        width: root.gpu-column-width;
+        height: root.chart-row-height;
+        font-scale: root.font-scale;
+        label: "Suhu";
+        reading: root.hd6670-temperature-reading;
+        axis-maximum: "100";
+        maximum: 100;
+        samples: root.hd6670-temperature-samples;
+        sample-positions: root.hd6670-temperature-sample-positions;
+        line-commands: root.hd6670-temperature-line-commands;
+        area-commands: root.hd6670-temperature-area-commands;
+        line-color: #ed5959;
+        area-color: #ed595926;
+        chart-width-changed(width) => { root.gpu-chart-width-changed(width); }
+    }
+    intel-memory-chart := MetricChart {
+        x: 10px + 2 * (root.gpu-column-width + 6px);
+        y: root.gpu-charts-top + root.chart-row-height + 5px;
+        width: root.gpu-column-width;
+        height: root.chart-row-height;
+        font-scale: root.font-scale;
+        label: "Memori D3D";
+        reading: root.intel-memory-reading;
+        axis-maximum: "1024";
+        maximum: 1024;
+        samples: root.intel-memory-samples;
+        sample-positions: root.intel-memory-sample-positions;
+        line-commands: root.intel-memory-line-commands;
+        area-commands: root.intel-memory-area-commands;
+        line-color: #4cc2ff;
+        area-color: #4cc2ff26;
+        chart-width-changed(width) => { root.gpu-chart-width-changed(width); }
+    }
+    p106-power-chart := MetricChart {
+        x: 10px;
+        y: root.gpu-charts-top + 2 * (root.chart-row-height + 5px);
+        width: root.gpu-column-width;
+        height: root.chart-row-height;
+        font-scale: root.font-scale;
+        label: "Daya";
+        reading: root.p106-power-reading;
+        axis-maximum: "60";
+        maximum: 60;
+        samples: root.p106-power-samples;
+        sample-positions: root.p106-power-sample-positions;
+        line-commands: root.p106-power-line-commands;
+        area-commands: root.p106-power-area-commands;
+        line-color: #4ccc7d;
+        area-color: #4ccc7d26;
+        chart-width-changed(width) => { root.gpu-chart-width-changed(width); }
+    }
+    measured-power-chart := MetricChart {
+        x: 10px + root.gpu-column-width + 6px;
+        y: root.gpu-charts-top + 2 * (root.chart-row-height + 5px);
+        width: 2 * root.gpu-column-width + 6px;
+        height: root.chart-row-height;
+        font-scale: root.font-scale;
+        label: "Daya terukur (CPU + P106)";
+        reading: root.measured-power-reading;
+        axis-maximum: "100";
+        maximum: 100;
+        samples: root.measured-power-samples;
+        sample-positions: root.measured-power-sample-positions;
+        line-commands: root.measured-power-line-commands;
+        area-commands: root.measured-power-area-commands;
+        line-color: #ffca47;
+        area-color: #ffca4726;
+        chart-width-changed(width) => { root.measured-chart-width-changed(width); }
     }
 
     TouchArea {

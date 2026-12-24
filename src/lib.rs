@@ -2,6 +2,15 @@ use std::collections::{BTreeMap, HashMap};
 
 pub const CORE_USAGE_LABEL: &str = "Core Usage (i3 6100)";
 pub const MEMORY_LOAD_LABEL: &str = "Physical Memory Load";
+pub const P106_CORE_LOAD_LABEL: &str = "GPU Core Load (P106-100)";
+pub const P106_TEMPERATURE_LABEL: &str = "GPU Temperature (P106-100)";
+pub const P106_POWER_LABEL: &str = "GPU Power (P106-100)";
+pub const P106_FAN_RPM_LABEL: &str = "GPU Fan";
+pub const P106_FAN_PERCENT_LABEL: &str = "GPU Fan (P106)";
+pub const HD6670_D3D_USAGE_LABEL: &str = "GPU D3D Usage (HD6670)";
+pub const HD6670_TEMPERATURE_LABEL: &str = "GPU Thermal Diode (HD6670)";
+pub const INTEL_HD530_D3D_USAGE_LABEL: &str = "GPU D3D Usage (HD 530)";
+pub const INTEL_HD530_D3D_MEMORY_LABEL: &str = "GPU D3D Memory Dynamic (HD 530)";
 
 pub fn sample_positions(viewbox_width: f32, sample_count: usize) -> Vec<f32> {
     let first_slot = 60usize.saturating_sub(sample_count);

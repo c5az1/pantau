@@ -17,6 +17,14 @@ struct ChartHistories {
     temperatures: VecDeque<f32>,
     power: VecDeque<f32>,
     memory: VecDeque<f32>,
+    p106_load: VecDeque<f32>,
+    p106_temperature: VecDeque<f32>,
+    p106_power: VecDeque<f32>,
+    hd6670_load: VecDeque<f32>,
+    hd6670_temperature: VecDeque<f32>,
+    intel_load: VecDeque<f32>,
+    intel_memory: VecDeque<f32>,
+    measured_power: VecDeque<f32>,
 }
 
 fn append_sample(history: &mut VecDeque<f32>, value: f64, maximum: f64) {
@@ -56,14 +64,24 @@ fn path_commands(history: &VecDeque<f32>, positions: &[f32], maximum: f32) -> (S
     (line, area)
 }
 
-fn set_chart_data(ui: &MainWindow, histories: &ChartHistories, width: f32) {
-    let core_positions = pantau::sample_positions(width, histories.core.len());
+fn measured_power(cpu: Option<f64>, gpu: Option<f64>) -> Option<f64> {
+    cpu.zip(gpu).map(|(cpu, gpu)| cpu + gpu)
+}
+
+fn set_chart_data(
+    ui: &MainWindow,
+    histories: &ChartHistories,
+    cpu_width: f32,
+    gpu_width: f32,
+    measured_width: f32,
+) {
+    let core_positions = pantau::sample_positions(cpu_width, histories.core.len());
     ui.set_core_sample_positions(ModelRc::new(VecModel::from(core_positions.clone())));
     let (line, area) = path_commands(&histories.core, &core_positions, 100.0);
     ui.set_core_line_commands(line.into());
     ui.set_core_area_commands(area.into());
 
-    let temperature_positions = pantau::sample_positions(width, histories.temperatures.len());
+    let temperature_positions = pantau::sample_positions(cpu_width, histories.temperatures.len());
     ui.set_temperature_sample_positions(ModelRc::new(VecModel::from(
         temperature_positions.clone(),
     )));
@@ -71,32 +89,119 @@ fn set_chart_data(ui: &MainWindow, histories: &ChartHistories, width: f32) {
     ui.set_temperature_line_commands(line.into());
     ui.set_temperature_area_commands(area.into());
 
-    let power_positions = pantau::sample_positions(width, histories.power.len());
+    let power_positions = pantau::sample_positions(cpu_width, histories.power.len());
     ui.set_power_sample_positions(ModelRc::new(VecModel::from(power_positions.clone())));
     let (line, area) = path_commands(&histories.power, &power_positions, 60.0);
     ui.set_power_line_commands(line.into());
     ui.set_power_area_commands(area.into());
 
-    let memory_positions = pantau::sample_positions(width, histories.memory.len());
+    let memory_positions = pantau::sample_positions(cpu_width, histories.memory.len());
     ui.set_memory_sample_positions(ModelRc::new(VecModel::from(memory_positions.clone())));
     let (line, area) = path_commands(&histories.memory, &memory_positions, 100.0);
     ui.set_memory_line_commands(line.into());
     ui.set_memory_area_commands(area.into());
+
+    let p106_load_positions = pantau::sample_positions(gpu_width, histories.p106_load.len());
+    ui.set_p106_load_sample_positions(ModelRc::new(VecModel::from(p106_load_positions.clone())));
+    let (line, area) = path_commands(&histories.p106_load, &p106_load_positions, 100.0);
+    ui.set_p106_load_line_commands(line.into());
+    ui.set_p106_load_area_commands(area.into());
+
+    let p106_temperature_positions =
+        pantau::sample_positions(gpu_width, histories.p106_temperature.len());
+    ui.set_p106_temperature_sample_positions(ModelRc::new(VecModel::from(
+        p106_temperature_positions.clone(),
+    )));
+    let (line, area) = path_commands(
+        &histories.p106_temperature,
+        &p106_temperature_positions,
+        100.0,
+    );
+    ui.set_p106_temperature_line_commands(line.into());
+    ui.set_p106_temperature_area_commands(area.into());
+
+    let p106_power_positions = pantau::sample_positions(gpu_width, histories.p106_power.len());
+    ui.set_p106_power_sample_positions(ModelRc::new(VecModel::from(p106_power_positions.clone())));
+    let (line, area) = path_commands(&histories.p106_power, &p106_power_positions, 60.0);
+    ui.set_p106_power_line_commands(line.into());
+    ui.set_p106_power_area_commands(area.into());
+
+    let hd6670_load_positions = pantau::sample_positions(gpu_width, histories.hd6670_load.len());
+    ui.set_hd6670_load_sample_positions(ModelRc::new(VecModel::from(
+        hd6670_load_positions.clone(),
+    )));
+    let (line, area) = path_commands(&histories.hd6670_load, &hd6670_load_positions, 100.0);
+    ui.set_hd6670_load_line_commands(line.into());
+    ui.set_hd6670_load_area_commands(area.into());
+
+    let hd6670_temperature_positions =
+        pantau::sample_positions(gpu_width, histories.hd6670_temperature.len());
+    ui.set_hd6670_temperature_sample_positions(ModelRc::new(VecModel::from(
+        hd6670_temperature_positions.clone(),
+    )));
+    let (line, area) = path_commands(
+        &histories.hd6670_temperature,
+        &hd6670_temperature_positions,
+        100.0,
+    );
+    ui.set_hd6670_temperature_line_commands(line.into());
+    ui.set_hd6670_temperature_area_commands(area.into());
+
+    let intel_load_positions = pantau::sample_positions(gpu_width, histories.intel_load.len());
+    ui.set_intel_load_sample_positions(ModelRc::new(VecModel::from(intel_load_positions.clone())));
+    let (line, area) = path_commands(&histories.intel_load, &intel_load_positions, 100.0);
+    ui.set_intel_load_line_commands(line.into());
+    ui.set_intel_load_area_commands(area.into());
+
+    let intel_memory_positions = pantau::sample_positions(gpu_width, histories.intel_memory.len());
+    ui.set_intel_memory_sample_positions(ModelRc::new(VecModel::from(
+        intel_memory_positions.clone(),
+    )));
+    let (line, area) = path_commands(&histories.intel_memory, &intel_memory_positions, 1024.0);
+    ui.set_intel_memory_line_commands(line.into());
+    ui.set_intel_memory_area_commands(area.into());
+
+    let measured_positions =
+        pantau::sample_positions(measured_width, histories.measured_power.len());
+    ui.set_measured_power_sample_positions(ModelRc::new(VecModel::from(
+        measured_positions.clone(),
+    )));
+    let (line, area) = path_commands(&histories.measured_power, &measured_positions, 100.0);
+    ui.set_measured_power_line_commands(line.into());
+    ui.set_measured_power_area_commands(area.into());
 }
 
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
-    ui.window().set_size(LogicalSize::new(500.0, 188.0));
+    ui.window().set_size(LogicalSize::new(500.0, 500.0));
     let history = Rc::new(RefCell::new(ChartHistories::default()));
     ui.set_core_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
     ui.set_temperature_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
     ui.set_power_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
     ui.set_memory_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+    ui.set_p106_load_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+    ui.set_p106_temperature_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+    ui.set_p106_power_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+    ui.set_hd6670_load_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+    ui.set_hd6670_temperature_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+    ui.set_intel_load_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+    ui.set_intel_memory_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+    ui.set_measured_power_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
     ui.set_core_reading("—".into());
     ui.set_temperature_reading("—".into());
     ui.set_power_reading("—".into());
     ui.set_memory_reading("—".into());
     ui.set_fan_reading("— RPM".into());
+    ui.set_p106_load_reading("— %".into());
+    ui.set_p106_temperature_reading("— °C".into());
+    ui.set_p106_power_reading("— W".into());
+    ui.set_hd6670_load_reading("— %".into());
+    ui.set_hd6670_temperature_reading("— °C".into());
+    ui.set_intel_load_reading("— %".into());
+    ui.set_intel_memory_reading("— MB".into());
+    ui.set_measured_power_reading("— W".into());
+    ui.set_gpu_fan_reading("—".into());
+    ui.set_p106_fan_reading("—".into());
 
     let weak_ui = ui.as_weak();
     ui.on_drag(move |dx, dy| {
@@ -116,7 +221,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let (width, height) = window_size(&ui);
             ui.window().set_size(LogicalSize::new(
                 (width + dx).max(360.0),
-                (height + dy).max(180.0),
+                (height + dy).max(440.0),
             ));
         }
     });
@@ -132,7 +237,39 @@ fn main() -> Result<(), slint::PlatformError> {
     let (weak_ui, chart_history) = (ui.as_weak(), history.clone());
     ui.on_chart_width_changed(move |width| {
         if let Some(ui) = weak_ui.upgrade() {
-            set_chart_data(&ui, &chart_history.borrow(), width);
+            set_chart_data(
+                &ui,
+                &chart_history.borrow(),
+                width,
+                ui.get_gpu_plot_viewbox_width(),
+                ui.get_measured_plot_viewbox_width(),
+            );
+        }
+    });
+
+    let (weak_ui, chart_history) = (ui.as_weak(), history.clone());
+    ui.on_gpu_chart_width_changed(move |width| {
+        if let Some(ui) = weak_ui.upgrade() {
+            set_chart_data(
+                &ui,
+                &chart_history.borrow(),
+                ui.get_plot_viewbox_width(),
+                width,
+                ui.get_measured_plot_viewbox_width(),
+            );
+        }
+    });
+
+    let (weak_ui, chart_history) = (ui.as_weak(), history.clone());
+    ui.on_measured_chart_width_changed(move |width| {
+        if let Some(ui) = weak_ui.upgrade() {
+            set_chart_data(
+                &ui,
+                &chart_history.borrow(),
+                ui.get_plot_viewbox_width(),
+                ui.get_gpu_plot_viewbox_width(),
+                width,
+            );
         }
     });
 
@@ -162,6 +299,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 let power = values.get("CPU Package Power").copied();
                 let memory = values.get(pantau::MEMORY_LOAD_LABEL).copied();
                 let fan = values.get("CPU FAN").copied();
+                let p106_load = values.get(pantau::P106_CORE_LOAD_LABEL).copied();
+                let p106_temperature = values.get(pantau::P106_TEMPERATURE_LABEL).copied();
+                let p106_power = values.get(pantau::P106_POWER_LABEL).copied();
+                let p106_fan_rpm = values.get(pantau::P106_FAN_RPM_LABEL).copied();
+                let p106_fan_percent = values.get(pantau::P106_FAN_PERCENT_LABEL).copied();
+                let hd6670_load = values.get(pantau::HD6670_D3D_USAGE_LABEL).copied();
+                let hd6670_temperature = values.get(pantau::HD6670_TEMPERATURE_LABEL).copied();
+                let intel_load = values.get(pantau::INTEL_HD530_D3D_USAGE_LABEL).copied();
+                let intel_memory = values.get(pantau::INTEL_HD530_D3D_MEMORY_LABEL).copied();
+                let measured = measured_power(power, p106_power);
 
                 {
                     let mut histories = history.borrow_mut();
@@ -177,15 +324,68 @@ fn main() -> Result<(), slint::PlatformError> {
                     if let Some(value) = memory {
                         append_sample(&mut histories.memory, value, 100.0);
                     }
+                    if let Some(value) = p106_load {
+                        append_sample(&mut histories.p106_load, value, 100.0);
+                    }
+                    if let Some(value) = p106_temperature {
+                        append_sample(&mut histories.p106_temperature, value, 100.0);
+                    }
+                    if let Some(value) = p106_power {
+                        append_sample(&mut histories.p106_power, value, 60.0);
+                    }
+                    if let Some(value) = hd6670_load {
+                        append_sample(&mut histories.hd6670_load, value, 100.0);
+                    }
+                    if let Some(value) = hd6670_temperature {
+                        append_sample(&mut histories.hd6670_temperature, value, 100.0);
+                    }
+                    if let Some(value) = intel_load {
+                        append_sample(&mut histories.intel_load, value, 100.0);
+                    }
+                    if let Some(value) = intel_memory {
+                        append_sample(&mut histories.intel_memory, value, 1024.0);
+                    }
+                    if let Some(value) = measured {
+                        append_sample(&mut histories.measured_power, value, 100.0);
+                    }
 
-                    let width = ui.get_plot_viewbox_width();
-                    set_chart_data(&ui, &histories, width);
+                    set_chart_data(
+                        &ui,
+                        &histories,
+                        ui.get_plot_viewbox_width(),
+                        ui.get_gpu_plot_viewbox_width(),
+                        ui.get_measured_plot_viewbox_width(),
+                    );
                     ui.set_core_samples(ModelRc::new(VecModel::from(samples(&histories.core))));
                     ui.set_temperature_samples(ModelRc::new(VecModel::from(samples(
                         &histories.temperatures,
                     ))));
                     ui.set_power_samples(ModelRc::new(VecModel::from(samples(&histories.power))));
                     ui.set_memory_samples(ModelRc::new(VecModel::from(samples(&histories.memory))));
+                    ui.set_p106_load_samples(ModelRc::new(VecModel::from(samples(
+                        &histories.p106_load,
+                    ))));
+                    ui.set_p106_temperature_samples(ModelRc::new(VecModel::from(samples(
+                        &histories.p106_temperature,
+                    ))));
+                    ui.set_p106_power_samples(ModelRc::new(VecModel::from(samples(
+                        &histories.p106_power,
+                    ))));
+                    ui.set_hd6670_load_samples(ModelRc::new(VecModel::from(samples(
+                        &histories.hd6670_load,
+                    ))));
+                    ui.set_hd6670_temperature_samples(ModelRc::new(VecModel::from(samples(
+                        &histories.hd6670_temperature,
+                    ))));
+                    ui.set_intel_load_samples(ModelRc::new(VecModel::from(samples(
+                        &histories.intel_load,
+                    ))));
+                    ui.set_intel_memory_samples(ModelRc::new(VecModel::from(samples(
+                        &histories.intel_memory,
+                    ))));
+                    ui.set_measured_power_samples(ModelRc::new(VecModel::from(samples(
+                        &histories.measured_power,
+                    ))));
                 }
 
                 ui.set_core_reading(
@@ -216,6 +416,66 @@ fn main() -> Result<(), slint::PlatformError> {
                         .unwrap_or_else(|| "— RPM".to_owned())
                         .into(),
                 );
+                ui.set_p106_load_reading(
+                    p106_load
+                        .map(|value| format!("{} %", pantau::format_decimal(value, 1)))
+                        .unwrap_or_else(|| "— %".to_owned())
+                        .into(),
+                );
+                ui.set_p106_temperature_reading(
+                    p106_temperature
+                        .map(|value| format!("{} °C", pantau::format_compact_decimal(value, 1)))
+                        .unwrap_or_else(|| "— °C".to_owned())
+                        .into(),
+                );
+                ui.set_p106_power_reading(
+                    p106_power
+                        .map(|value| format!("{} W", pantau::format_decimal(value, 1)))
+                        .unwrap_or_else(|| "— W".to_owned())
+                        .into(),
+                );
+                ui.set_hd6670_load_reading(
+                    hd6670_load
+                        .map(|value| format!("{} %", pantau::format_decimal(value, 1)))
+                        .unwrap_or_else(|| "— %".to_owned())
+                        .into(),
+                );
+                ui.set_hd6670_temperature_reading(
+                    hd6670_temperature
+                        .map(|value| format!("{} °C", pantau::format_compact_decimal(value, 1)))
+                        .unwrap_or_else(|| "— °C".to_owned())
+                        .into(),
+                );
+                ui.set_intel_load_reading(
+                    intel_load
+                        .map(|value| format!("{} %", pantau::format_decimal(value, 1)))
+                        .unwrap_or_else(|| "— %".to_owned())
+                        .into(),
+                );
+                ui.set_intel_memory_reading(
+                    intel_memory
+                        .map(|value| format!("{} MB", pantau::format_grouped_integer(value)))
+                        .unwrap_or_else(|| "— MB".to_owned())
+                        .into(),
+                );
+                ui.set_measured_power_reading(
+                    measured
+                        .map(|value| format!("{} W", pantau::format_decimal(value, 1)))
+                        .unwrap_or_else(|| "— W".to_owned())
+                        .into(),
+                );
+                ui.set_gpu_fan_reading(
+                    p106_fan_rpm
+                        .map(pantau::format_grouped_integer)
+                        .unwrap_or_else(|| "—".to_owned())
+                        .into(),
+                );
+                ui.set_p106_fan_reading(
+                    p106_fan_percent
+                        .map(pantau::format_grouped_integer)
+                        .unwrap_or_else(|| "—".to_owned())
+                        .into(),
+                );
 
                 if core.is_some() {
                     #[cfg(windows)]
@@ -234,6 +494,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_power_reading("—".into());
                 ui.set_memory_reading("—".into());
                 ui.set_fan_reading("— RPM".into());
+                ui.set_p106_load_reading("— %".into());
+                ui.set_p106_temperature_reading("— °C".into());
+                ui.set_p106_power_reading("— W".into());
+                ui.set_hd6670_load_reading("— %".into());
+                ui.set_hd6670_temperature_reading("— °C".into());
+                ui.set_intel_load_reading("— %".into());
+                ui.set_intel_memory_reading("— MB".into());
+                ui.set_measured_power_reading("— W".into());
+                ui.set_gpu_fan_reading("—".into());
+                ui.set_p106_fan_reading("—".into());
                 ui.set_status(format!("Gagal membaca registry: {error}").into());
             }
         }
@@ -244,7 +514,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{next_font_scale, path_commands};
+    use super::{measured_power, next_font_scale, path_commands};
     use std::collections::VecDeque;
 
     #[test]
@@ -266,6 +536,13 @@ mod tests {
             area,
             "M 0.000 50.000 L 0.000 50.000 L 100.000 0.000 L 100.000 100 L 0.000 100 Z"
         );
+    }
+
+    #[test]
+    fn measured_power_requires_both_cpu_and_p106_readings() {
+        assert!((measured_power(Some(24.9), Some(5.7)).unwrap() - 30.6).abs() < 1e-9);
+        assert_eq!(measured_power(None, Some(5.7)), None);
+        assert_eq!(measured_power(Some(24.9), None), None);
     }
 
     #[test]
