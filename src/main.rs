@@ -7,6 +7,10 @@ slint::include_modules!();
 
 const HISTORY_CAPACITY: usize = 60;
 
+fn next_font_scale(current: f32, direction: i32) -> f32 {
+    (((current + direction as f32 * 0.1) * 10.0).round() / 10.0).clamp(0.8, 1.2)
+}
+
 #[derive(Default)]
 struct ChartHistories {
     core: VecDeque<f32>,
@@ -112,6 +116,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 (width + dx).max(640.0),
                 (height + dy).max(480.0),
             ));
+        }
+    });
+
+    let weak_ui = ui.as_weak();
+    ui.on_zoom(move |direction| {
+        if let Some(ui) = weak_ui.upgrade() {
+            ui.set_font_scale(next_font_scale(ui.get_font_scale(), direction));
         }
     });
 
@@ -230,8 +241,16 @@ fn main() -> Result<(), slint::PlatformError> {
 
 #[cfg(test)]
 mod tests {
-    use super::path_commands;
+    use super::{next_font_scale, path_commands};
     use std::collections::VecDeque;
+
+    #[test]
+    fn font_scale_steps_and_stays_within_layout_safe_bounds() {
+        assert_eq!(next_font_scale(1.0, 1), 1.1);
+        assert_eq!(next_font_scale(1.0, -1), 0.9);
+        assert_eq!(next_font_scale(1.2, 1), 1.2);
+        assert_eq!(next_font_scale(0.8, -1), 0.8);
+    }
 
     #[test]
     fn filled_path_reuses_line_points_and_closes_at_the_baseline() {
