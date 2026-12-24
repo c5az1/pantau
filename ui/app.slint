@@ -1,14 +1,118 @@
-import "fonts/JetBrainsMono-Regular.ttf";
-import "fonts/JetBrainsMono-Bold.ttf";
+component MetricChart inherits Rectangle {
+    in property <string> label;
+    in property <string> reading;
+    in property <string> axis-maximum;
+    in property <float> maximum: 100;
+    in property <[float]> samples;
+    in property <[float]> sample-positions;
+    in property <string> line-commands;
+    in property <string> area-commands;
+    in property <color> line-color;
+    in property <color> area-color;
+    out property <float> plot-viewbox-width: 100 * (plot.width - 44px) / plot.height;
+    callback chart-width-changed(float);
+
+    changed plot-viewbox-width => {
+        root.chart-width-changed(root.plot-viewbox-width);
+    }
+
+    background: #2b2b2b;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: #3e3e3e;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.label;
+                color: #d0d0d0;
+                font-size: 15px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: root.reading;
+                color: root.line-color;
+                font-size: 18px;
+                font-weight: 700;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+
+        plot := Rectangle {
+            vertical-stretch: 1;
+            min-height: 70px;
+            background: #252525;
+
+            for level in [1.0, 0.5, 0.0] : Rectangle {
+                x: 38px;
+                y: (plot.height - 1px) * (1 - level);
+                width: plot.width - 38px;
+                height: 1px;
+                background: #3a3a3a;
+            }
+
+            Text {
+                x: 0px;
+                y: -7px;
+                width: 32px;
+                text: root.axis-maximum;
+                color: #888888;
+                font-size: 10px;
+                horizontal-alignment: right;
+            }
+
+            if root.samples.length > 0 : Path {
+                x: 40px;
+                y: 0px;
+                width: plot.width - 44px;
+                height: plot.height;
+                viewbox-width: root.plot-viewbox-width;
+                viewbox-height: 100;
+                commands: root.area-commands;
+                fill: root.area-color;
+                stroke: transparent;
+                stroke-width: 0px;
+            }
+
+            if root.samples.length > 0 : Path {
+                x: 40px;
+                y: 0px;
+                width: plot.width - 44px;
+                height: plot.height;
+                viewbox-width: root.plot-viewbox-width;
+                viewbox-height: 100;
+                commands: root.line-commands;
+                stroke: root.line-color;
+                stroke-width: 2px;
+            }
+
+            if root.samples.length == 1 : Rectangle {
+                x: 40px + root.sample-positions[0] * (plot.width - 44px) / root.plot-viewbox-width - 2px;
+                y: (100 - root.samples[0] * 100 / root.maximum) * plot.height / 100 - 2px;
+                width: 4px;
+                height: 4px;
+                border-radius: 2px;
+                background: root.line-color;
+            }
+        }
+    }
+}
 
 export component MainWindow inherits Window {
     no-frame: true;
     always-on-top: true;
     title: "pantau";
-    min-width: 420px;
-    min-height: 300px;
-    preferred-width: 760px;
-    preferred-height: 440px;
+    min-width: 640px;
+    min-height: 480px;
+    preferred-width: 820px;
+    preferred-height: 540px;
     background: #202020;
     default-font-family: "JetBrains Mono";
 
@@ -16,15 +120,29 @@ export component MainWindow inherits Window {
     callback resize-by(length, length);
     callback chart-width-changed(float);
 
-    in property <[float]> samples;
-    in property <[float]> sample-positions;
-    in property <string> reading;
+    in property <[float]> core-samples;
+    in property <[float]> core-sample-positions;
+    in property <string> core-line-commands;
+    in property <string> core-area-commands;
+    in property <[float]> temperature-samples;
+    in property <[float]> temperature-sample-positions;
+    in property <string> temperature-line-commands;
+    in property <string> temperature-area-commands;
+    in property <[float]> power-samples;
+    in property <[float]> power-sample-positions;
+    in property <string> power-line-commands;
+    in property <string> power-area-commands;
+    in property <[float]> memory-samples;
+    in property <[float]> memory-sample-positions;
+    in property <string> memory-line-commands;
+    in property <string> memory-area-commands;
+    in property <string> core-reading;
+    in property <string> temperature-reading;
+    in property <string> power-reading;
+    in property <string> memory-reading;
+    in property <string> fan-reading;
     in property <string> status;
-    out property <float> plot-viewbox-width: 100 * (plot.width - 44px) / plot.height;
-
-    changed plot-viewbox-width => {
-        root.chart-width-changed(root.plot-viewbox-width);
-    }
+    out property <float> plot-viewbox-width: core-chart.plot-viewbox-width;
 
     TouchArea {
         property <length> sx;
@@ -78,93 +196,95 @@ export component MainWindow inherits Window {
             }
         }
 
-        Rectangle {
-            vertical-stretch: 1;
-            min-height: 210px;
-            background: #2b2b2b;
-            border-radius: 8px;
-            border-width: 1px;
-            border-color: #3e3e3e;
-
-            VerticalLayout {
-                padding: 16px;
-                spacing: 10px;
-
-                HorizontalLayout {
-                    Text {
-                        text: "Core Usage (i3 6100)";
-                        color: #d0d0d0;
-                        font-size: 16px;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: root.reading;
-                        color: #4fc3f7;
-                        font-size: 20px;
-                        font-weight: 700;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
-                    }
-                }
-
-                plot := Rectangle {
-                    vertical-stretch: 1;
-                    min-height: 150px;
-                    background: #252525;
-
-                    for level in [100, 50, 0] : Rectangle {
-                        x: 38px;
-                        y: (plot.height - 1px) * (1 - level / 100);
-                        width: plot.width - 38px;
-                        height: 1px;
-                        background: #3a3a3a;
-                        Text {
-                            x: -34px;
-                            y: -7px;
-                            width: 28px;
-                            text: level;
-                            color: #888888;
-                            font-size: 10px;
-                            horizontal-alignment: right;
-                        }
-                    }
-
-                    for sample[i] in root.samples : Path {
-                        x: 40px;
-                        y: 0px;
-                        width: plot.width - 44px;
-                        height: plot.height;
-                        viewbox-width: root.plot-viewbox-width;
-                        viewbox-height: 100;
-                        stroke: #4fc3f7;
-                        stroke-width: 2px;
-                        MoveTo {
-                            x: root.sample-positions[max(i - 1, 0)];
-                            y: 100 - root.samples[max(i - 1, 0)];
-                        }
-                        LineTo {
-                            x: root.sample-positions[i];
-                            y: 100 - sample;
-                        }
-                    }
-
-                    if root.samples.length == 1 : Rectangle {
-                        x: 40px + root.sample-positions[0] * (plot.width - 44px) / root.plot-viewbox-width - 2px;
-                        y: (100 - root.samples[0]) * plot.height / 100 - 2px;
-                        width: 4px;
-                        height: 4px;
-                        border-radius: 2px;
-                        background: #4fc3f7;
-                    }
-                }
+        HorizontalLayout {
+            Text {
+                text: "CPU i3-6100 dan memori";
+                color: white;
+                font-size: 18px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: "CPU FAN  " + root.fan-reading;
+                color: #c8c8c8;
+                font-size: 16px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
             }
         }
 
-        Text {
-            text: "Rentang 0–100  •  60 sampel  •  interval 2 detik";
-            color: #888888;
-            font-size: 11px;
+        VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 12px;
+
+                core-chart := MetricChart {
+                    horizontal-stretch: 1;
+                    label: "Core Usage (i3 6100)";
+                    reading: root.core-reading;
+                    axis-maximum: "100";
+                    maximum: 100;
+                    samples: root.core-samples;
+                    sample-positions: root.core-sample-positions;
+                    line-commands: root.core-line-commands;
+                    area-commands: root.core-area-commands;
+                    line-color: #4fc3f7;
+                    area-color: #4fc3f726;
+                    chart-width-changed(width) => { root.chart-width-changed(width); }
+                }
+                temperature-chart := MetricChart {
+                    horizontal-stretch: 1;
+                    label: "Core Temperatures";
+                    reading: root.temperature-reading;
+                    axis-maximum: "100";
+                    maximum: 100;
+                    samples: root.temperature-samples;
+                    sample-positions: root.temperature-sample-positions;
+                    line-commands: root.temperature-line-commands;
+                    area-commands: root.temperature-area-commands;
+                    line-color: #4fc3f7;
+                    area-color: #4fc3f726;
+                    chart-width-changed(width) => { root.chart-width-changed(width); }
+                }
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 12px;
+
+                power-chart := MetricChart {
+                    horizontal-stretch: 1;
+                    label: "CPU Package Power";
+                    reading: root.power-reading;
+                    axis-maximum: "60";
+                    maximum: 60;
+                    samples: root.power-samples;
+                    sample-positions: root.power-sample-positions;
+                    line-commands: root.power-line-commands;
+                    area-commands: root.power-area-commands;
+                    line-color: #ffca47;
+                    area-color: #ffca4726;
+                    chart-width-changed(width) => { root.chart-width-changed(width); }
+                }
+                memory-chart := MetricChart {
+                    horizontal-stretch: 1;
+                    label: "Virtual Memory Committed";
+                    reading: root.memory-reading;
+                    axis-maximum: "16500";
+                    maximum: 16500;
+                    samples: root.memory-samples;
+                    sample-positions: root.memory-sample-positions;
+                    line-commands: root.memory-line-commands;
+                    area-commands: root.memory-area-commands;
+                    line-color: #ffca47;
+                    area-color: #ffca4726;
+                    chart-width-changed(width) => { root.chart-width-changed(width); }
+                }
+            }
         }
     }
 

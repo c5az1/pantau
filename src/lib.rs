@@ -9,6 +9,34 @@ pub fn sample_positions(viewbox_width: f32, sample_count: usize) -> Vec<f32> {
         .collect()
 }
 
+pub fn format_decimal(value: f64, decimals: usize) -> String {
+    format!("{value:.decimals$}").replace('.', ",")
+}
+
+pub fn format_compact_decimal(value: f64, decimals: usize) -> String {
+    let formatted = format_decimal(value, decimals);
+    formatted
+        .strip_suffix(",0")
+        .unwrap_or(&formatted)
+        .to_owned()
+}
+
+pub fn format_grouped_integer(value: f64) -> String {
+    let rounded = format!("{value:.0}");
+    let (sign, digits) = rounded
+        .strip_prefix('-')
+        .map_or(("", rounded.as_str()), |digits| ("-", digits));
+    let mut grouped = String::with_capacity(rounded.len() + rounded.len() / 3);
+    for (index, digit) in digits.chars().rev().enumerate() {
+        if index > 0 && index % 3 == 0 {
+            grouped.push('.');
+        }
+        grouped.push(digit);
+    }
+    let grouped: String = grouped.chars().rev().collect();
+    format!("{sign}{grouped}")
+}
+
 #[derive(Default)]
 struct SensorValues {
     label: Option<String>,
@@ -86,7 +114,20 @@ pub mod registry {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_vsb_values, sample_positions, CORE_USAGE_LABEL};
+    use super::{
+        format_compact_decimal, format_decimal, format_grouped_integer, parse_vsb_values,
+        sample_positions, CORE_USAGE_LABEL,
+    };
+
+    #[test]
+    fn formats_decimal_values_with_a_comma_and_groups_integer_units() {
+        assert_eq!(format_decimal(33.9, 1), "33,9");
+        assert_eq!(format_compact_decimal(45.0, 1), "45");
+        assert_eq!(format_compact_decimal(45.5, 1), "45,5");
+        assert_eq!(format_grouped_integer(12_691.0), "12.691");
+        assert_eq!(format_grouped_integer(1_028.0), "1.028");
+        assert_eq!(format_grouped_integer(352.0), "352");
+    }
 
     #[test]
     fn sample_positions_fill_the_chart_and_pin_recent_samples_to_the_right() {
