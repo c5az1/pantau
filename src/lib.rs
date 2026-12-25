@@ -109,13 +109,10 @@ pub fn calculate_power(
 }
 
 pub fn power_graph_maximum(highest_value: f64) -> f64 {
-    if !highest_value.is_finite() || highest_value < 0.0 {
-        return 100.0;
+    if !highest_value.is_finite() || highest_value <= 250.0 {
+        return 250.0;
     }
-    (highest_value / 50.0)
-        .floor()
-        .mul_add(50.0, 50.0)
-        .max(100.0)
+    (highest_value / 50.0).ceil() * 50.0
 }
 
 pub fn parse_power_value(value: &str) -> Result<f64, &'static str> {
@@ -369,9 +366,10 @@ mod tests {
     #[test]
     fn parses_decimal_comma_and_computes_graph_ceiling() {
         assert_eq!(parse_power_value(" 12,5 ").unwrap(), 12.5);
-        assert_eq!(power_graph_maximum(100.0), 150.0);
-        assert_eq!(power_graph_maximum(151.0), 200.0);
-        assert_eq!(power_graph_maximum(49.0), 100.0);
+        assert_eq!(power_graph_maximum(165.0), 250.0);
+        assert_eq!(power_graph_maximum(250.0), 250.0);
+        assert_eq!(power_graph_maximum(263.0), 300.0);
+        assert_eq!(power_graph_maximum(300.0), 300.0);
     }
 
     #[test]

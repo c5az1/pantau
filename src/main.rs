@@ -8,7 +8,7 @@ slint::include_modules!();
 const HISTORY_CAPACITY: usize = 60;
 
 fn next_font_scale(current: f32, direction: i32) -> f32 {
-    (((current + direction as f32 * 0.1) * 10.0).round() / 10.0).clamp(0.8, 2.0)
+    (((current + direction as f32 * 0.1) * 10.0).round() / 10.0).clamp(0.8, 1.1)
 }
 
 #[derive(Default)]
@@ -322,15 +322,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let weak_ui = ui.as_weak();
     ui.on_zoom(move |direction| {
         if let Some(ui) = weak_ui.upgrade() {
-            let previous_scale = ui.get_font_scale();
             let scale = next_font_scale(ui.get_font_scale(), direction);
-            let (width, height) = window_size(&ui);
             ui.set_font_scale(scale);
-            if scale != previous_scale {
-                let size_scale = scale / previous_scale;
-                ui.window()
-                    .set_size(LogicalSize::new(width * size_scale, height * size_scale));
-            }
         }
     });
 
@@ -346,7 +339,6 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_psu_efficiency_input(
                 pantau::format_compact_decimal(config.psu_efficiency, 1).into(),
             );
-            ui.set_context_menu_visible(false);
             ui.set_power_settings_visible(true);
         }
     });
@@ -406,15 +398,6 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         },
     );
-
-    let weak_ui = ui.as_weak();
-    ui.on_close_application(move || {
-        if let Err(error) = slint::quit_event_loop() {
-            if let Some(ui) = weak_ui.upgrade() {
-                ui.set_status(format!("Gagal menutup aplikasi: {error}").into());
-            }
-        }
-    });
 
     let (weak_ui, chart_history) = (ui.as_weak(), history.clone());
     ui.on_chart_width_changed(move |width| {
@@ -859,7 +842,7 @@ mod tests {
     fn font_scale_steps_and_stays_within_requested_bounds() {
         assert_eq!(next_font_scale(1.0, 1), 1.1);
         assert_eq!(next_font_scale(1.0, -1), 0.9);
-        assert_eq!(next_font_scale(2.0, 1), 2.0);
+        assert_eq!(next_font_scale(1.1, 1), 1.1);
         assert_eq!(next_font_scale(0.8, -1), 0.8);
     }
 

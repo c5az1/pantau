@@ -16,6 +16,7 @@ component MetricChart inherits Rectangle {
     in property <color> area-color;
     out property <float> plot-viewbox-width: 100 * (plot.width - 1.5px) / (plot.height - 1.5px);
     callback chart-width-changed(float);
+    callback open-settings;
 
     changed plot-viewbox-width => {
         root.chart-width-changed(root.plot-viewbox-width);
@@ -71,12 +72,40 @@ component MetricChart inherits Rectangle {
     if root.total-power-layout : Text {
         x: root.width * 0.5 + 7px;
         y: 3px * root.font-scale;
-        width: root.width * 0.5 - 14px;
+        width: root.width * 0.5 - 14px - 22px * root.font-scale;
         height: 11px * root.font-scale;
         text: root.label;
         color: #d0d0d0;
         font-size: 9px * root.font-scale;
         overflow: elide;
+    }
+    if root.total-power-layout : settings-button := TouchArea {
+        x: root.width - 19px * root.font-scale;
+        y: 1px * root.font-scale;
+        width: 16px * root.font-scale;
+        height: 16px * root.font-scale;
+        clicked => { root.open-settings(); }
+
+        Path {
+            x: 1px * root.font-scale;
+            y: 1px * root.font-scale;
+            width: 14px * root.font-scale;
+            height: 14px * root.font-scale;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            commands: "M 6 1 L 10 1 L 10.6 3.3 L 12.4 4 L 14.4 3 L 16 5.8 L 14.2 7.4 L 14.2 8.8 L 16 10.5 L 14 14 L 11.8 13 L 10.3 13.8 L 9.8 16 L 6.2 16 L 5.7 13.8 L 4.2 13 L 2 14 L 0 10.5 L 1.8 8.8 L 1.8 7.4 L 0 5.8 L 1.6 3 L 3.6 4 L 5.4 3.3 Z";
+            fill: settings-button.has-hover ? #e0e0e0 : #888888;
+        }
+        Path {
+            x: 1px * root.font-scale;
+            y: 1px * root.font-scale;
+            width: 14px * root.font-scale;
+            height: 14px * root.font-scale;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            commands: "M 8 5.5 C 11.9 5.5 11.9 11.5 8 11.5 C 4.1 11.5 4.1 5.5 8 5.5 Z";
+            fill: #2b2b2b;
+        }
     }
     if root.total-power-layout : Text {
         x: root.width * 0.5 + 7px;
@@ -312,10 +341,6 @@ export component MainWindow inherits Window {
     callback zoom(int);
     callback open-power-settings;
     callback save-power-settings(string, string, string, string, string, string);
-    callback close-application;
-    in-out property <bool> context-menu-visible: false;
-    in-out property <length> context-menu-x: 0px;
-    in-out property <length> context-menu-y: 0px;
     in-out property <bool> power-settings-visible: false;
     in-out property <string> hdd-input: "0";
     in-out property <string> motherboard-input: "0";
@@ -427,20 +452,19 @@ export component MainWindow inherits Window {
     TouchArea {
         property <length> sx;
         property <length> sy;
+        property <bool> dragging: false;
         pointer-event(e) => {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
                 self.sx = self.mouse-x;
                 self.sy = self.mouse-y;
-            }
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
-                root.context-menu-x = min(self.mouse-x, root.width - 188px);
-                root.context-menu-y = min(self.mouse-y, root.height - 70px);
-                root.context-menu-visible = true;
-                return EventResult.accept;
+                self.dragging = !(self.mouse-x >= measured-power-chart.x + measured-power-chart.width - 19px * root.font-scale
+                    && self.mouse-x <= measured-power-chart.x + measured-power-chart.width - 3px * root.font-scale
+                    && self.mouse-y >= measured-power-chart.y + 1px * root.font-scale
+                    && self.mouse-y <= measured-power-chart.y + 17px * root.font-scale);
             }
         }
         moved => {
-            if self.pressed {
+            if self.pressed && self.dragging {
                 root.drag(self.mouse-x - self.sx, self.mouse-y - self.sy);
             }
         }
@@ -807,6 +831,7 @@ export component MainWindow inherits Window {
         line-color: #ffca47;
         area-color: #ffca4726;
         chart-width-changed(width) => { root.measured-chart-width-changed(width); }
+        open-settings => { root.open-power-settings(); }
     }
 
     Text {
@@ -958,62 +983,6 @@ export component MainWindow inherits Window {
             stroke-width: 1px;
         }
     }
-    if root.context-menu-visible : Rectangle {
-        x: root.context-menu-x;
-        y: root.context-menu-y;
-        width: 180px;
-        height: 64px;
-        background: #292929;
-        border-width: 1px;
-        border-color: #555555;
-        border-radius: 4px;
-
-        Rectangle {
-            x: 1px;
-            y: 1px;
-            width: parent.width - 2px;
-            height: 31px;
-            background: transparent;
-            TouchArea {
-                clicked => {
-                    root.context-menu-visible = false;
-                    root.open-power-settings();
-                }
-            }
-        }
-        Text {
-            x: 10px;
-            y: 9px;
-            width: parent.width - 20px;
-            height: 14px;
-            text: "Pengaturan daya...";
-            color: #eeeeee;
-            font-size: 9px;
-        }
-        Rectangle {
-            x: 1px;
-            y: 32px;
-            width: parent.width - 2px;
-            height: 31px;
-            background: transparent;
-            TouchArea {
-                clicked => {
-                    root.context-menu-visible = false;
-                    root.close-application();
-                }
-            }
-        }
-        Text {
-            x: 10px;
-            y: 41px;
-            width: parent.width - 20px;
-            height: 14px;
-            text: "Tutup";
-            color: #eeeeee;
-            font-size: 9px;
-        }
-    }
-
     if root.power-settings-visible : Rectangle {
         width: root.width;
         height: root.height;
