@@ -173,14 +173,16 @@ fn set_chart_data(
     ui.set_measured_power_area_commands(area.into());
 }
 
-fn set_disk_chart_data(ui: &MainWindow, histories: &ChartHistories) {
-    let one_positions = pantau::sample_positions(59.0, histories.disk_one_activity.len());
-    let (one_line, _) = path_commands(&histories.disk_one_activity, &one_positions, 100.0);
+fn set_disk_chart_data(ui: &MainWindow, histories: &ChartHistories, viewbox_width: f32) {
+    let one_positions = pantau::sample_positions(viewbox_width, histories.disk_one_activity.len());
+    let (one_line, one_area) = path_commands(&histories.disk_one_activity, &one_positions, 100.0);
     ui.set_disk_one_activity_line_commands(one_line.into());
+    ui.set_disk_one_activity_area_commands(one_area.into());
 
-    let two_positions = pantau::sample_positions(59.0, histories.disk_two_activity.len());
-    let (two_line, _) = path_commands(&histories.disk_two_activity, &two_positions, 100.0);
+    let two_positions = pantau::sample_positions(viewbox_width, histories.disk_two_activity.len());
+    let (two_line, two_area) = path_commands(&histories.disk_two_activity, &two_positions, 100.0);
     ui.set_disk_two_activity_line_commands(two_line.into());
+    ui.set_disk_two_activity_area_commands(two_area.into());
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -218,10 +220,12 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_disk_one_activity_reading("— %".into());
     ui.set_disk_one_activity_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
     ui.set_disk_one_activity_line_commands("".into());
+    ui.set_disk_one_activity_area_commands("".into());
     ui.set_disk_two_temperature_reading("— °C".into());
     ui.set_disk_two_activity_reading("— %".into());
     ui.set_disk_two_activity_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
     ui.set_disk_two_activity_line_commands("".into());
+    ui.set_disk_two_activity_area_commands("".into());
     ui.set_drive_activity_readings(ModelRc::new(VecModel::from(vec![
         slint::SharedString::from(
             "—"
@@ -296,6 +300,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.get_gpu_plot_viewbox_width(),
                 width,
             );
+        }
+    });
+
+    let (weak_ui, chart_history) = (ui.as_weak(), history.clone());
+    ui.on_disk_chart_width_changed(move |width| {
+        if let Some(ui) = weak_ui.upgrade() {
+            set_disk_chart_data(&ui, &chart_history.borrow(), width);
         }
     });
 
@@ -408,7 +419,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         ui.get_gpu_plot_viewbox_width(),
                         ui.get_measured_plot_viewbox_width(),
                     );
-                    set_disk_chart_data(&ui, &histories);
+                    set_disk_chart_data(&ui, &histories, ui.get_disk_plot_viewbox_width());
                     ui.set_core_samples(ModelRc::new(VecModel::from(samples(&histories.core))));
                     ui.set_temperature_samples(ModelRc::new(VecModel::from(samples(
                         &histories.temperatures,

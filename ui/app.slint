@@ -106,8 +106,16 @@ component DiskActivityRow inherits Rectangle {
     in property <string> activity-reading;
     in property <[float]> samples;
     in property <string> line-commands;
+    in property <string> area-commands;
     in property <float> font-scale: 1;
     in property <color> line-color;
+    in property <color> area-color;
+    out property <float> plot-viewbox-width: 100 * (plot.width - 1.5px) / (plot.height - 1.5px);
+    callback chart-width-changed(float);
+
+    changed plot-viewbox-width => {
+        root.chart-width-changed(root.plot-viewbox-width);
+    }
 
     background: #2b2b2b;
     border-radius: 6px;
@@ -147,16 +155,32 @@ component DiskActivityRow inherits Rectangle {
         horizontal-alignment: right;
         overflow: elide;
     }
-    if root.samples.length > 0 : Path {
+    plot := Rectangle {
         x: root.width * 0.3;
-        y: root.height * 0.42;
-        width: root.width * 0.68;
-        height: root.height * 0.5;
-        viewbox-width: 59;
-        viewbox-height: 100;
-        commands: root.line-commands;
-        stroke: root.line-color;
-        stroke-width: 1.5px;
+        y: max(16px, 3px + 12px * root.font-scale);
+        width: root.width - plot.x - 8px;
+        height: root.height - plot.y - 4px;
+        background: transparent;
+
+        if root.samples.length > 0 : Path {
+            width: plot.width;
+            height: plot.height;
+            viewbox-width: root.plot-viewbox-width;
+            viewbox-height: 100;
+            commands: root.area-commands;
+            fill: root.area-color;
+            stroke: transparent;
+            stroke-width: 1.5px;
+        }
+        if root.samples.length > 0 : Path {
+            width: plot.width;
+            height: plot.height;
+            viewbox-width: root.plot-viewbox-width;
+            viewbox-height: 100;
+            commands: root.line-commands;
+            stroke: root.line-color;
+            stroke-width: 1.5px;
+        }
     }
 }
 
@@ -209,6 +233,7 @@ export component MainWindow inherits Window {
     callback chart-width-changed(float);
     callback gpu-chart-width-changed(float);
     callback measured-chart-width-changed(float);
+    callback disk-chart-width-changed(float);
     callback zoom(int);
     out property <length> section-title-y: max(36px, 13px + 16px * root.font-scale);
     out property <length> charts-top: root.section-title-y + 12px * root.font-scale + 4px;
@@ -291,16 +316,19 @@ export component MainWindow inherits Window {
     in property <string> disk-one-activity-reading;
     in property <[float]> disk-one-activity-samples;
     in property <string> disk-one-activity-line-commands;
+    in property <string> disk-one-activity-area-commands;
     in property <string> disk-two-temperature-reading;
     in property <string> disk-two-activity-reading;
     in property <[float]> disk-two-activity-samples;
     in property <string> disk-two-activity-line-commands;
+    in property <string> disk-two-activity-area-commands;
     in property <[string]> drive-activity-readings;
     in property <string> status;
     in-out property <float> font-scale: 1;
     out property <float> plot-viewbox-width: core-chart.plot-viewbox-width;
     out property <float> gpu-plot-viewbox-width: p106-load-chart.plot-viewbox-width;
     out property <float> measured-plot-viewbox-width: measured-power-chart.plot-viewbox-width;
+    out property <float> disk-plot-viewbox-width: disk-one-chart.plot-viewbox-width;
 
     TouchArea {
         property <length> sx;
@@ -675,7 +703,7 @@ export component MainWindow inherits Window {
         font-size: 9px * root.font-scale;
         font-weight: 700;
     }
-    DiskActivityRow {
+    disk-one-chart := DiskActivityRow {
         x: 10px;
         y: root.disk-row-y;
         width: root.width - 20px;
@@ -685,8 +713,11 @@ export component MainWindow inherits Window {
         activity-reading: root.disk-one-activity-reading;
         samples: root.disk-one-activity-samples;
         line-commands: root.disk-one-activity-line-commands;
+        area-commands: root.disk-one-activity-area-commands;
         font-scale: root.font-scale;
         line-color: #4fc3f7;
+        area-color: #4fc3f726;
+        chart-width-changed(width) => { root.disk-chart-width-changed(width); }
     }
     DiskActivityRow {
         x: 10px;
@@ -698,8 +729,11 @@ export component MainWindow inherits Window {
         activity-reading: root.disk-two-activity-reading;
         samples: root.disk-two-activity-samples;
         line-commands: root.disk-two-activity-line-commands;
+        area-commands: root.disk-two-activity-area-commands;
         font-scale: root.font-scale;
         line-color: #4fc3f7;
+        area-color: #4fc3f726;
+        chart-width-changed(width) => { root.disk-chart-width-changed(width); }
     }
     Text {
         x: 12px;
