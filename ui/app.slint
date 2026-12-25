@@ -340,8 +340,10 @@ export component MainWindow inherits Window {
     callback disk-chart-width-changed(float);
     callback zoom(int);
     callback open-power-settings;
-    callback save-power-settings(string, string, string, string, string, string);
+    callback save-power-settings(string, string, string, string, string, string, bool);
     in-out property <bool> power-settings-visible: false;
+    in-out property <bool> startup-with-windows: false;
+    in-out property <string> startup-settings-message: "";
     in-out property <string> hdd-input: "0";
     in-out property <string> motherboard-input: "0";
     in-out property <string> cpu-fan-input: "0";
@@ -990,9 +992,9 @@ export component MainWindow inherits Window {
     }
     if root.power-settings-visible : Rectangle {
         x: (root.width - min(root.width - 24px, 360px)) / 2;
-        y: (root.height - 350px) / 2;
+        y: (root.height - 380px) / 2;
         width: min(root.width - 24px, 360px);
-        height: 350px;
+        height: 380px;
         background: #292929;
         border-width: 1px;
         border-color: #555555;
@@ -1003,7 +1005,7 @@ export component MainWindow inherits Window {
             y: 14px;
             width: parent.width - 28px;
             height: 16px;
-            text: "Pengaturan daya";
+            text: "Pengaturan";
             color: white;
             font-size: 11px;
             font-weight: 700;
@@ -1135,18 +1137,72 @@ export component MainWindow inherits Window {
         }
 
         Rectangle {
+            x: 14px;
+            y: 284px;
+            width: parent.width - 28px;
+            height: 20px;
+            background: transparent;
+            TouchArea {
+                clicked => {
+                    root.startup-with-windows = !root.startup-with-windows;
+                    root.startup-settings-message = "";
+                }
+            }
+            Rectangle {
+                x: 1px;
+                y: 3px;
+                width: 14px;
+                height: 14px;
+                background: #252525;
+                border-width: 1px;
+                border-color: #5a5a5a;
+                border-radius: 2px;
+            }
+            if root.startup-with-windows : Path {
+                x: 2px;
+                y: 4px;
+                width: 12px;
+                height: 12px;
+                viewbox-width: 12;
+                viewbox-height: 12;
+                commands: "M 1 6 L 4 9 L 11 2";
+                stroke: #43d17d;
+                stroke-width: 2px;
+            }
+            Text {
+                x: 23px;
+                y: 2px;
+                width: parent.width - 25px;
+                height: 16px;
+                text: "Mulai bersama Windows";
+                color: #d0d0d0;
+                font-size: 8px;
+            }
+        }
+        Text {
+            x: 14px;
+            y: 307px;
+            width: parent.width - 28px;
+            height: 12px;
+            text: root.startup-settings-message;
+            color: #ff7777;
+            font-size: 8px;
+            overflow: elide;
+        }
+
+        Rectangle {
             x: parent.width - 190px;
-            y: 306px;
+            y: 336px;
             width: 82px;
             height: 27px;
             background: #353535;
             border-radius: 4px;
             TouchArea { clicked => { root.power-settings-visible = false; } }
         }
-        Text { x: parent.width - 190px; y: 313px; width: 82px; height: 14px; text: "Batal"; color: #dddddd; font-size: 8px; horizontal-alignment: center; }
+        Text { x: parent.width - 190px; y: 343px; width: 82px; height: 14px; text: "Batal"; color: #dddddd; font-size: 8px; horizontal-alignment: center; }
         Rectangle {
             x: parent.width - 98px;
-            y: 306px;
+            y: 336px;
             width: 84px;
             height: 27px;
             background: #318b58;
@@ -1159,11 +1215,12 @@ export component MainWindow inherits Window {
                         root.cpu-fan-input,
                         root.hd6670-input,
                         root.monitor-input,
-                        root.psu-efficiency-input
+                        root.psu-efficiency-input,
+                        root.startup-with-windows
                     );
                 }
             }
         }
-        Text { x: parent.width - 98px; y: 313px; width: 84px; height: 14px; text: "Simpan"; color: white; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
+        Text { x: parent.width - 98px; y: 343px; width: 84px; height: 14px; text: "Simpan"; color: white; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
     }
 }

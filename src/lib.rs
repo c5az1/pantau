@@ -264,10 +264,21 @@ pub fn parse_vsb_values(
 pub mod registry {
     use super::parse_vsb_values;
     use std::collections::HashMap;
+    use std::io;
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, GetLastError, ERROR_NO_MORE_FILES, INVALID_HANDLE_VALUE},
+        System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+            TH32CS_SNAPPROCESS,
+        },
+    };
     use winreg::{
         enums::{HKEY_CURRENT_USER, REG_SZ},
         RegKey,
     };
+
+    const RUN_KEY_PATH: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    const STARTUP_VALUE_NAME: &str = "pantau";
 
     pub fn read_vsb_values() -> std::io::Result<HashMap<String, f64>> {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -286,6 +297,112 @@ pub mod registry {
         }
 
         Ok(parse_vsb_values(entries))
+    }
+
+    pub fn hwinfo_is_running() -> io::Result<bool> {
+        unsafe {
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snapshot == INVALID_HANDLE_VALUE {
+                return Err(io::Error::last_os_error());
+            }
+
+            let mut entry = PROCESSENTRY32W::default();
+            entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            let mut found = false;
+            let mut has_entry = Process32FirstW(snapshot, &mut entry) != 0;
+            if !has_entry {
+                let error = GetLastError();
+                if error != ERROR_NO_MORE_FILES {
+                    CloseHandle(snapshot);
+                    return Err(io::Error::from_raw_os_error(error as i32));
+                }
+            }
+            while has_entry {
+                let name_length = entry
+                    .szExeFile
+                    .iter()
+                    .position(|character| *character == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let name = String::from_utf16_lossy(&entry.szExeFile[..name_length]);
+                if name.eq_ignore_ascii_case("HWiNFO64.exe")
+                    || name.eq_ignore_ascii_case("HWiNFO32.exe")
+                {
+                    found = true;
+                    break;
+                }
+                has_entry = Process32NextW(snapshot, &mut entry) != 0;
+                if !has_entry {
+                    let error = GetLastError();
+                    if error != ERROR_NO_MORE_FILES {
+                        CloseHandle(snapshot);
+                        return Err(io::Error::from_raw_os_error(error as i32));
+                    }
+                }
+            }
+            if CloseHandle(snapshot) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(found)
+        }
+    }
+
+    pub fn startup_command() -> io::Result<Option<String>> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let run_key = match hkcu.open_subkey(RUN_KEY_PATH) {
+            Ok(key) => key,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        match run_key.get_value(STARTUP_VALUE_NAME) {
+            Ok(command) => Ok(Some(command)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn set_startup_command(command: Option<&str>) -> io::Result<()> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        match command {
+            Some(command) => {
+                let (run_key, _) = hkcu.create_subkey(RUN_KEY_PATH)?;
+                run_key.set_value(STARTUP_VALUE_NAME, &command)?;
+            }
+            None => {
+                let run_key = match hkcu.open_subkey(RUN_KEY_PATH) {
+                    Ok(key) => key,
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+                    Err(error) => return Err(error),
+                };
+                match run_key.delete_value(STARTUP_VALUE_NAME) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_startup_enabled(enabled: bool) -> io::Result<()> {
+        if enabled {
+            let executable = std::env::current_exe()?;
+            let command = format!("\"{}\"", executable.display());
+            set_startup_command(Some(&command))
+        } else {
+            set_startup_command(None)
+        }
+    }
+
+    pub fn refresh_startup_path() -> io::Result<()> {
+        let Some(command) = startup_command()? else {
+            return Ok(());
+        };
+        let executable = std::env::current_exe()?;
+        let current_command = format!("\"{}\"", executable.display());
+        if command != current_command {
+            set_startup_command(Some(&current_command))?;
+        }
+        Ok(())
     }
 }
 

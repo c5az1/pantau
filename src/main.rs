@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use slint::{ComponentHandle, LogicalSize, ModelRc, PhysicalPosition, Timer, TimerMode, VecModel};
+#[cfg(windows)]
+use std::cell::Cell;
 use std::{cell::RefCell, collections::VecDeque, rc::Rc, time::Duration};
 
 slint::include_modules!();
@@ -189,6 +191,78 @@ fn set_disk_chart_data(ui: &MainWindow, histories: &ChartHistories, viewbox_widt
     ui.set_disk_two_activity_area_commands(two_area.into());
 }
 
+fn clear_sensor_histories(ui: &MainWindow, history: &RefCell<ChartHistories>) {
+    let mut histories = history.borrow_mut();
+    *histories = ChartHistories::default();
+    set_chart_data(
+        ui,
+        &histories,
+        ui.get_plot_viewbox_width(),
+        ui.get_gpu_plot_viewbox_width(),
+        ui.get_measured_plot_viewbox_width(),
+    );
+    set_disk_chart_data(&ui, &histories, ui.get_disk_plot_viewbox_width());
+
+    let empty_samples = || ModelRc::new(VecModel::from(Vec::<f32>::new()));
+    ui.set_core_samples(empty_samples());
+    ui.set_temperature_samples(empty_samples());
+    ui.set_power_samples(empty_samples());
+    ui.set_memory_samples(empty_samples());
+    ui.set_p106_load_samples(empty_samples());
+    ui.set_p106_temperature_samples(empty_samples());
+    ui.set_p106_power_samples(empty_samples());
+    ui.set_hd6670_load_samples(empty_samples());
+    ui.set_hd6670_temperature_samples(empty_samples());
+    ui.set_intel_load_samples(empty_samples());
+    ui.set_intel_memory_samples(empty_samples());
+    ui.set_measured_power_samples(empty_samples());
+    ui.set_disk_one_activity_samples(empty_samples());
+    ui.set_disk_two_activity_samples(empty_samples());
+}
+
+fn reset_sensor_display(
+    ui: &MainWindow,
+    history: &RefCell<ChartHistories>,
+    config: &pantau::PowerConfig,
+) {
+    clear_sensor_histories(ui, history);
+    ui.set_core_reading("—".into());
+    ui.set_temperature_reading("—".into());
+    ui.set_power_reading("—".into());
+    ui.set_memory_reading("—".into());
+    ui.set_fan_reading("— RPM".into());
+    ui.set_p106_load_reading("— %".into());
+    ui.set_p106_temperature_reading("— °C".into());
+    ui.set_p106_power_reading("— W".into());
+    ui.set_hd6670_load_reading("— %".into());
+    ui.set_hd6670_temperature_reading("— °C".into());
+    ui.set_hd6670_pwm_reading("PWM —".into());
+    ui.set_intel_load_reading("— %".into());
+    ui.set_intel_memory_reading("— MB".into());
+    ui.set_measured_power_reading("—".into());
+    ui.set_measured_power_detail_one(
+        format!(
+            "terukur — · manual {}",
+            pantau::format_compact_decimal(config.manual_inside(), 1)
+        )
+        .into(),
+    );
+    ui.set_measured_power_detail_two("PSU —".into());
+    ui.set_measured_power_detail_three(
+        format!(
+            "monitor {} W",
+            pantau::format_compact_decimal(config.monitor, 1)
+        )
+        .into(),
+    );
+    ui.set_gpu_fan_reading("—".into());
+    ui.set_p106_fan_reading("—".into());
+    ui.set_disk_one_temperature_reading("— °C".into());
+    ui.set_disk_one_activity_reading("— %".into());
+    ui.set_disk_two_temperature_reading("— °C".into());
+    ui.set_disk_two_activity_reading("— %".into());
+}
+
 #[cfg(windows)]
 fn set_windows_icon(window: &slint::Window) -> Result<(), String> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -230,6 +304,8 @@ fn set_windows_icon(window: &slint::Window) -> Result<(), String> {
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
     ui.window().set_size(LogicalSize::new(500.0, 660.0));
+    #[cfg(windows)]
+    let startup_sync_error = Rc::new(Cell::new(pantau::registry::refresh_startup_path().is_err()));
     #[cfg(windows)]
     let config_result = pantau::power_config_path()
         .and_then(|path| pantau::read_power_config(&path).map(|config| (config, Some(path))));
@@ -327,6 +403,13 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    #[cfg(windows)]
+    let (weak_ui, open_power_config, open_startup_sync_error) = (
+        ui.as_weak(),
+        power_config.clone(),
+        startup_sync_error.clone(),
+    );
+    #[cfg(not(windows))]
     let (weak_ui, open_power_config) = (ui.as_weak(), power_config.clone());
     ui.on_open_power_settings(move || {
         if let Some(ui) = weak_ui.upgrade() {
@@ -339,14 +422,45 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_psu_efficiency_input(
                 pantau::format_compact_decimal(config.psu_efficiency, 1).into(),
             );
+            #[cfg(windows)]
+            match pantau::registry::startup_command() {
+                Ok(command) => {
+                    ui.set_startup_with_windows(command.is_some());
+                    ui.set_startup_settings_message(
+                        if open_startup_sync_error.get() {
+                            "Gagal memperbarui lokasi startup"
+                        } else {
+                            ""
+                        }
+                        .into(),
+                    );
+                }
+                Err(_) => {
+                    ui.set_startup_with_windows(false);
+                    ui.set_startup_settings_message("Gagal membaca pengaturan startup".into());
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                ui.set_startup_with_windows(false);
+                ui.set_startup_settings_message("Hanya tersedia di Windows".into());
+            }
             ui.set_power_settings_visible(true);
         }
     });
 
+    #[cfg(windows)]
+    let (weak_ui, save_power_config, config_file, startup_sync_error) = (
+        ui.as_weak(),
+        power_config.clone(),
+        config_file.clone(),
+        startup_sync_error,
+    );
+    #[cfg(not(windows))]
     let (weak_ui, save_power_config, config_file) =
         (ui.as_weak(), power_config.clone(), config_file.clone());
     ui.on_save_power_settings(
-        move |hdd, motherboard, cpu_fan, hd6670, monitor, efficiency| {
+        move |hdd, motherboard, cpu_fan, hd6670, monitor, efficiency, startup_enabled| {
             let values = [
                 pantau::parse_power_value(hdd.as_str()),
                 pantau::parse_power_value(motherboard.as_str()),
@@ -385,14 +499,47 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 return;
             };
+
+            #[cfg(windows)]
+            let previous_startup = match pantau::registry::startup_command() {
+                Ok(command) => command,
+                Err(_) => {
+                    if let Some(ui) = weak_ui.upgrade() {
+                        ui.set_startup_settings_message("Gagal membaca pengaturan startup".into());
+                    }
+                    return;
+                }
+            };
+            #[cfg(windows)]
+            if pantau::registry::set_startup_enabled(startup_enabled).is_err() {
+                if let Some(ui) = weak_ui.upgrade() {
+                    ui.set_startup_settings_message("Gagal menyimpan pengaturan startup".into());
+                }
+                return;
+            }
+            #[cfg(not(windows))]
+            let _ = startup_enabled;
+
             if let Err(error) = pantau::write_power_config(path, &config) {
+                #[cfg(windows)]
+                if pantau::registry::set_startup_command(previous_startup.as_deref()).is_err() {
+                    if let Some(ui) = weak_ui.upgrade() {
+                        ui.set_startup_settings_message(
+                            "Gagal memulihkan pengaturan startup".into(),
+                        );
+                    }
+                    return;
+                }
                 if let Some(ui) = weak_ui.upgrade() {
                     ui.set_status(format!("Gagal menyimpan config daya: {error}").into());
                 }
                 return;
             }
+            #[cfg(windows)]
+            startup_sync_error.set(false);
             *save_power_config.borrow_mut() = config;
             if let Some(ui) = weak_ui.upgrade() {
+                ui.set_startup_settings_message("".into());
                 ui.set_power_settings_visible(false);
                 ui.set_status("Pengaturan daya tersimpan".into());
             }
@@ -465,9 +612,13 @@ fn main() -> Result<(), slint::PlatformError> {
     let timer = Timer::default();
     timer.start(TimerMode::Repeated, Duration::from_secs(2), move || {
         #[cfg(windows)]
-        let readings = pantau::registry::read_vsb_values()
-            .map(Some)
-            .map_err(|error| error.to_string());
+        let readings = match pantau::registry::hwinfo_is_running() {
+            Ok(true) => pantau::registry::read_vsb_values()
+                .map(Some)
+                .map_err(|error| error.to_string()),
+            Ok(false) => Ok(None),
+            Err(error) => Err(error.to_string()),
+        };
         #[cfg(not(windows))]
         let readings: Result<Option<std::collections::HashMap<String, f64>>, String> = Ok(None);
 
@@ -763,45 +914,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
             Ok(None) => {
-                ui.set_core_reading("—".into());
+                let config = power_config.borrow();
+                reset_sensor_display(&ui, &history, &config);
             }
             Err(error) => {
-                ui.set_core_reading("—".into());
-                ui.set_temperature_reading("—".into());
-                ui.set_power_reading("—".into());
-                ui.set_memory_reading("—".into());
-                ui.set_fan_reading("— RPM".into());
-                ui.set_p106_load_reading("— %".into());
-                ui.set_p106_temperature_reading("— °C".into());
-                ui.set_p106_power_reading("— W".into());
-                ui.set_hd6670_load_reading("— %".into());
-                ui.set_hd6670_temperature_reading("— °C".into());
-                ui.set_hd6670_pwm_reading("PWM —".into());
-                ui.set_intel_load_reading("— %".into());
-                ui.set_intel_memory_reading("— MB".into());
-                ui.set_measured_power_reading("—".into());
                 let config = power_config.borrow();
-                ui.set_measured_power_detail_one(
-                    format!(
-                        "terukur — · manual {}",
-                        pantau::format_compact_decimal(config.manual_inside(), 1)
-                    )
-                    .into(),
-                );
-                ui.set_measured_power_detail_two("PSU —".into());
-                ui.set_measured_power_detail_three(
-                    format!(
-                        "monitor {} W",
-                        pantau::format_compact_decimal(config.monitor, 1)
-                    )
-                    .into(),
-                );
-                ui.set_gpu_fan_reading("—".into());
-                ui.set_p106_fan_reading("—".into());
-                ui.set_disk_one_temperature_reading("— °C".into());
-                ui.set_disk_one_activity_reading("— %".into());
-                ui.set_disk_two_temperature_reading("— °C".into());
-                ui.set_disk_two_activity_reading("— %".into());
+                reset_sensor_display(&ui, &history, &config);
                 ui.set_status(format!("Gagal membaca registry: {error}").into());
             }
         }
