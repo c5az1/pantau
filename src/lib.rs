@@ -11,6 +11,22 @@ pub const HD6670_D3D_USAGE_LABEL: &str = "GPU D3D Usage (HD6670)";
 pub const HD6670_TEMPERATURE_LABEL: &str = "GPU Thermal Diode (HD6670)";
 pub const INTEL_HD530_D3D_USAGE_LABEL: &str = "GPU D3D Usage (HD 530)";
 pub const INTEL_HD530_D3D_MEMORY_LABEL: &str = "GPU D3D Memory Dynamic (HD 530)";
+pub const DISK_ONE_TEMPERATURE_PREFIX: &str = "Drive Temperature (WD1602ABYS-";
+pub const DISK_ONE_ACTIVITY_LABEL: &str = "Total Activity (WD1602ABYS)";
+pub const DISK_TWO_TEMPERATURE_LABEL: &str = "Drive Airflow Temperature (HGST HTS545050A7E680)";
+pub const DISK_TWO_ACTIVITY_LABEL: &str = "Total Activity (HGST HTS545050A7E680)";
+
+pub fn value_for_label_prefix(values: &HashMap<String, f64>, prefix: &str) -> Option<f64> {
+    values
+        .iter()
+        .find_map(|(label, value)| label.starts_with(prefix).then_some(*value))
+}
+
+pub fn disk_activity_from_idle(idle_time: f64) -> Option<f64> {
+    idle_time
+        .is_finite()
+        .then(|| (100.0 - idle_time).clamp(0.0, 100.0))
+}
 
 pub fn sample_positions(viewbox_width: f32, sample_count: usize) -> Vec<f32> {
     let first_slot = 60usize.saturating_sub(sample_count);
@@ -122,12 +138,17 @@ pub mod registry {
     }
 }
 
+#[cfg(windows)]
+pub mod disk_activity;
+
 #[cfg(test)]
 mod tests {
     use super::{
-        format_compact_decimal, format_decimal, format_grouped_integer, parse_vsb_values,
-        sample_positions, CORE_USAGE_LABEL, MEMORY_LOAD_LABEL,
+        disk_activity_from_idle, format_compact_decimal, format_decimal, format_grouped_integer,
+        parse_vsb_values, sample_positions, value_for_label_prefix, CORE_USAGE_LABEL,
+        MEMORY_LOAD_LABEL,
     };
+    use std::collections::HashMap;
 
     #[test]
     fn formats_decimal_values_with_a_comma_and_groups_integer_units() {
@@ -206,5 +227,26 @@ mod tests {
 
         assert!(!values.contains_key(CORE_USAGE_LABEL));
         assert_eq!(values.get("core usage (i3 6100)"), Some(&50.0));
+    }
+
+    #[test]
+    fn disk_activity_converts_idle_time_and_clamps_to_percentage_range() {
+        assert_eq!(disk_activity_from_idle(91.0), Some(9.0));
+        assert_eq!(disk_activity_from_idle(-5.0), Some(100.0));
+        assert_eq!(disk_activity_from_idle(120.0), Some(0.0));
+        assert_eq!(disk_activity_from_idle(f64::NAN), None);
+    }
+
+    #[test]
+    fn disk_temperature_prefix_lookup_does_not_require_a_serial_suffix() {
+        let values = HashMap::from([(
+            "Drive Temperature (WD1602ABYS-varying-suffix)".to_owned(),
+            41.0,
+        )]);
+
+        assert_eq!(
+            value_for_label_prefix(&values, "Drive Temperature (WD1602ABYS-"),
+            Some(41.0)
+        );
     }
 }

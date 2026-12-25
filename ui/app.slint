@@ -100,14 +100,107 @@ component MetricChart inherits Rectangle {
     }
 }
 
+component DiskActivityRow inherits Rectangle {
+    in property <string> drive-name;
+    in property <string> temperature-reading;
+    in property <string> activity-reading;
+    in property <[float]> samples;
+    in property <string> line-commands;
+    in property <float> font-scale: 1;
+    in property <color> line-color;
+
+    background: #2b2b2b;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: #3e3e3e;
+
+    Text {
+        x: 8px;
+        y: 4px;
+        width: root.width * 0.3 - 12px;
+        height: 12px * root.font-scale;
+        text: root.drive-name;
+        color: white;
+        font-size: 9px * root.font-scale;
+        font-weight: 700;
+        overflow: elide;
+    }
+    Text {
+        x: 8px;
+        y: root.height * 0.48;
+        width: root.width * 0.3 - 12px;
+        height: 14px * root.font-scale;
+        text: root.temperature-reading;
+        color: root.line-color;
+        font-size: 10px * root.font-scale;
+        font-weight: 700;
+        overflow: elide;
+    }
+    Text {
+        x: root.width * 0.32;
+        y: 3px;
+        width: root.width * 0.65 - 8px;
+        height: 12px * root.font-scale;
+        text: "aktivitas " + root.activity-reading;
+        color: #c8c8c8;
+        font-size: 8px * root.font-scale;
+        horizontal-alignment: right;
+        overflow: elide;
+    }
+    if root.samples.length > 0 : Path {
+        x: root.width * 0.3;
+        y: root.height * 0.42;
+        width: root.width * 0.68;
+        height: root.height * 0.5;
+        viewbox-width: 59;
+        viewbox-height: 100;
+        commands: root.line-commands;
+        stroke: root.line-color;
+        stroke-width: 1.5px;
+    }
+}
+
+component DriveActivityTile inherits Rectangle {
+    in property <string> drive-letter;
+    in property <string> reading;
+    in property <float> font-scale: 1;
+
+    background: #2b2b2b;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: #3e3e3e;
+
+    Text {
+        x: 5px;
+        y: 3px;
+        width: 18px * root.font-scale;
+        height: 12px * root.font-scale;
+        text: root.drive-letter;
+        color: #a0a0a0;
+        font-size: 8px * root.font-scale;
+    }
+    Text {
+        x: 22px;
+        y: 2px;
+        width: root.width - 27px;
+        height: 14px * root.font-scale;
+        text: root.reading;
+        color: #ffca47;
+        font-size: 10px * root.font-scale;
+        font-weight: 700;
+        horizontal-alignment: right;
+        overflow: elide;
+    }
+}
+
 export component MainWindow inherits Window {
     no-frame: true;
     always-on-top: true;
     title: "pantau";
     min-width: 360px;
-    min-height: 440px;
+    min-height: 640px;
     preferred-width: 500px;
-    preferred-height: 500px;
+    preferred-height: 660px;
     background: #202020;
     default-font-family: "JetBrains Mono";
 
@@ -119,10 +212,17 @@ export component MainWindow inherits Window {
     callback zoom(int);
     out property <length> section-title-y: max(36px, 13px + 16px * root.font-scale);
     out property <length> charts-top: root.section-title-y + 12px * root.font-scale + 4px;
-    out property <length> chart-row-height: max(1px, (root.height - root.charts-top - 12px * root.font-scale - 44px) / 5);
+    out property <length> disk-content-reserve: 160px * root.font-scale;
+    out property <length> chart-row-height: max(1px, (root.height - root.charts-top - 12px * root.font-scale - 44px - root.disk-content-reserve) / 5);
     out property <length> gpu-title-y: root.charts-top + 2 * root.chart-row-height + 13px;
     out property <length> gpu-charts-top: root.gpu-title-y + 12px * root.font-scale + 4px;
     out property <length> gpu-column-width: (root.width - 32px) / 3;
+    out property <length> disk-title-y: root.gpu-charts-top + 3 * root.chart-row-height + 20px;
+    out property <length> disk-row-y: root.disk-title-y + 16px * root.font-scale + 4px;
+    out property <length> disk-row-height: 40px * root.font-scale;
+    out property <length> drive-title-y: root.disk-row-y + 2 * root.disk-row-height + 12px;
+    out property <length> drive-tiles-y: root.drive-title-y + 12px * root.font-scale + 4px;
+    out property <length> drive-tile-width: (root.width - 50px) / 7;
 
     in property <[float]> core-samples;
     in property <[float]> core-sample-positions;
@@ -187,6 +287,15 @@ export component MainWindow inherits Window {
     in property <string> measured-power-reading;
     in property <string> gpu-fan-reading;
     in property <string> p106-fan-reading;
+    in property <string> disk-one-temperature-reading;
+    in property <string> disk-one-activity-reading;
+    in property <[float]> disk-one-activity-samples;
+    in property <string> disk-one-activity-line-commands;
+    in property <string> disk-two-temperature-reading;
+    in property <string> disk-two-activity-reading;
+    in property <[float]> disk-two-activity-samples;
+    in property <string> disk-two-activity-line-commands;
+    in property <[string]> drive-activity-readings;
     in property <string> status;
     in-out property <float> font-scale: 1;
     out property <float> plot-viewbox-width: core-chart.plot-viewbox-width;
@@ -372,7 +481,7 @@ export component MainWindow inherits Window {
     Text {
         x: 10px;
         y: root.gpu-title-y;
-        width: root.gpu-column-width * 0.58;
+        width: root.gpu-column-width * 0.42;
         height: 12px * root.font-scale;
         text: "P106-100";
         color: #4ccc7d;
@@ -380,13 +489,13 @@ export component MainWindow inherits Window {
         font-weight: 700;
     }
     Text {
-        x: 10px + root.gpu-column-width * 0.58;
+        x: 10px + root.gpu-column-width * 0.42;
         y: root.gpu-title-y;
-        width: root.gpu-column-width * 0.42;
+        width: root.gpu-column-width * 0.58;
         height: 12px * root.font-scale;
         text: root.gpu-fan-reading + " RPM · " + root.p106-fan-reading + "%";
         color: #c8c8c8;
-        font-size: 6px * root.font-scale;
+        font-size: 8px * root.font-scale;
         horizontal-alignment: right;
         overflow: elide;
     }
@@ -554,6 +663,116 @@ export component MainWindow inherits Window {
         line-color: #ffca47;
         area-color: #ffca4726;
         chart-width-changed(width) => { root.measured-chart-width-changed(width); }
+    }
+
+    Text {
+        x: 12px;
+        y: root.disk-title-y;
+        width: root.width - 24px;
+        height: 12px * root.font-scale;
+        text: "Disk fisik";
+        color: white;
+        font-size: 9px * root.font-scale;
+        font-weight: 700;
+    }
+    DiskActivityRow {
+        x: 10px;
+        y: root.disk-row-y;
+        width: root.width - 20px;
+        height: root.disk-row-height;
+        drive-name: "WD1602ABYS";
+        temperature-reading: root.disk-one-temperature-reading;
+        activity-reading: root.disk-one-activity-reading;
+        samples: root.disk-one-activity-samples;
+        line-commands: root.disk-one-activity-line-commands;
+        font-scale: root.font-scale;
+        line-color: #4fc3f7;
+    }
+    DiskActivityRow {
+        x: 10px;
+        y: root.disk-row-y + root.disk-row-height + 4px;
+        width: root.width - 20px;
+        height: root.disk-row-height;
+        drive-name: "HGST HTS545050";
+        temperature-reading: root.disk-two-temperature-reading;
+        activity-reading: root.disk-two-activity-reading;
+        samples: root.disk-two-activity-samples;
+        line-commands: root.disk-two-activity-line-commands;
+        font-scale: root.font-scale;
+        line-color: #4fc3f7;
+    }
+    Text {
+        x: 12px;
+        y: root.drive-title-y;
+        width: root.width - 24px;
+        height: 12px * root.font-scale;
+        text: "Drive (aktivitas)";
+        color: white;
+        font-size: 9px * root.font-scale;
+        font-weight: 700;
+    }
+    DriveActivityTile {
+        x: 10px;
+        y: root.drive-tiles-y;
+        width: root.drive-tile-width;
+        height: 22px * root.font-scale;
+        drive-letter: "C:";
+        reading: root.drive-activity-readings[0];
+        font-scale: root.font-scale;
+    }
+    DriveActivityTile {
+        x: 15px + root.drive-tile-width;
+        y: root.drive-tiles-y;
+        width: root.drive-tile-width;
+        height: 22px * root.font-scale;
+        drive-letter: "D:";
+        reading: root.drive-activity-readings[1];
+        font-scale: root.font-scale;
+    }
+    DriveActivityTile {
+        x: 20px + 2 * root.drive-tile-width;
+        y: root.drive-tiles-y;
+        width: root.drive-tile-width;
+        height: 22px * root.font-scale;
+        drive-letter: "E:";
+        reading: root.drive-activity-readings[2];
+        font-scale: root.font-scale;
+    }
+    DriveActivityTile {
+        x: 25px + 3 * root.drive-tile-width;
+        y: root.drive-tiles-y;
+        width: root.drive-tile-width;
+        height: 22px * root.font-scale;
+        drive-letter: "F:";
+        reading: root.drive-activity-readings[3];
+        font-scale: root.font-scale;
+    }
+    DriveActivityTile {
+        x: 30px + 4 * root.drive-tile-width;
+        y: root.drive-tiles-y;
+        width: root.drive-tile-width;
+        height: 22px * root.font-scale;
+        drive-letter: "G:";
+        reading: root.drive-activity-readings[4];
+        font-scale: root.font-scale;
+    }
+    DriveActivityTile {
+        x: 35px + 5 * root.drive-tile-width;
+        y: root.drive-tiles-y;
+        width: root.drive-tile-width;
+        height: 22px * root.font-scale;
+        drive-letter: "H:";
+        reading: root.drive-activity-readings[5];
+        font-scale: root.font-scale;
+    }
+    DriveActivityTile {
+        x: 40px + 6 * root.drive-tile-width;
+        y: root.drive-tiles-y;
+        width: root.drive-tile-width;
+        height: 22px * root.font-scale;
+        drive-letter: "I:";
+        reading: root.drive-activity-readings[6];
+        font-scale: root.font-scale;
     }
 
     TouchArea {

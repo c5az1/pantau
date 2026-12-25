@@ -25,6 +25,8 @@ struct ChartHistories {
     intel_load: VecDeque<f32>,
     intel_memory: VecDeque<f32>,
     measured_power: VecDeque<f32>,
+    disk_one_activity: VecDeque<f32>,
+    disk_two_activity: VecDeque<f32>,
 }
 
 fn append_sample(history: &mut VecDeque<f32>, value: f64, maximum: f64) {
@@ -171,9 +173,19 @@ fn set_chart_data(
     ui.set_measured_power_area_commands(area.into());
 }
 
+fn set_disk_chart_data(ui: &MainWindow, histories: &ChartHistories) {
+    let one_positions = pantau::sample_positions(59.0, histories.disk_one_activity.len());
+    let (one_line, _) = path_commands(&histories.disk_one_activity, &one_positions, 100.0);
+    ui.set_disk_one_activity_line_commands(one_line.into());
+
+    let two_positions = pantau::sample_positions(59.0, histories.disk_two_activity.len());
+    let (two_line, _) = path_commands(&histories.disk_two_activity, &two_positions, 100.0);
+    ui.set_disk_two_activity_line_commands(two_line.into());
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
-    ui.window().set_size(LogicalSize::new(500.0, 500.0));
+    ui.window().set_size(LogicalSize::new(500.0, 660.0));
     let history = Rc::new(RefCell::new(ChartHistories::default()));
     ui.set_core_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
     ui.set_temperature_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
@@ -202,6 +214,20 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_measured_power_reading("— W".into());
     ui.set_gpu_fan_reading("—".into());
     ui.set_p106_fan_reading("—".into());
+    ui.set_disk_one_temperature_reading("— °C".into());
+    ui.set_disk_one_activity_reading("— %".into());
+    ui.set_disk_one_activity_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+    ui.set_disk_one_activity_line_commands("".into());
+    ui.set_disk_two_temperature_reading("— °C".into());
+    ui.set_disk_two_activity_reading("— %".into());
+    ui.set_disk_two_activity_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
+    ui.set_disk_two_activity_line_commands("".into());
+    ui.set_drive_activity_readings(ModelRc::new(VecModel::from(vec![
+        slint::SharedString::from(
+            "—"
+        );
+        7
+    ])));
 
     let weak_ui = ui.as_weak();
     ui.on_drag(move |dx, dy| {
@@ -221,7 +247,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let (width, height) = window_size(&ui);
             ui.window().set_size(LogicalSize::new(
                 (width + dx).max(360.0),
-                (height + dy).max(440.0),
+                (height + dy).max(640.0),
             ));
         }
     });
@@ -278,6 +304,9 @@ fn main() -> Result<(), slint::PlatformError> {
     #[cfg(not(windows))]
     ui.set_status("Data registry hanya tersedia di Windows".into());
 
+    #[cfg(windows)]
+    let mut disk_activity = pantau::disk_activity::DiskActivityMonitor::new();
+
     let weak_ui = ui.as_weak();
     let timer = Timer::default();
     timer.start(TimerMode::Repeated, Duration::from_secs(2), move || {
@@ -287,6 +316,14 @@ fn main() -> Result<(), slint::PlatformError> {
             .map_err(|error| error.to_string());
         #[cfg(not(windows))]
         let readings: Result<Option<std::collections::HashMap<String, f64>>, String> = Ok(None);
+
+        #[cfg(windows)]
+        let disk_readings = match &mut disk_activity {
+            Ok(monitor) => monitor.read_activity(),
+            Err(error) => Err(error.clone()),
+        };
+        #[cfg(not(windows))]
+        let disk_readings: Result<[Option<f64>; 7], String> = Ok([None; 7]);
 
         let Some(ui) = weak_ui.upgrade() else {
             return;
@@ -309,6 +346,15 @@ fn main() -> Result<(), slint::PlatformError> {
                 let intel_load = values.get(pantau::INTEL_HD530_D3D_USAGE_LABEL).copied();
                 let intel_memory = values.get(pantau::INTEL_HD530_D3D_MEMORY_LABEL).copied();
                 let measured = measured_power(power, p106_power);
+                let disk_one_temperature =
+                    pantau::value_for_label_prefix(&values, pantau::DISK_ONE_TEMPERATURE_PREFIX);
+                let disk_one_activity = values
+                    .get(pantau::DISK_ONE_ACTIVITY_LABEL)
+                    .map(|value| value.clamp(0.0, 100.0));
+                let disk_two_temperature = values.get(pantau::DISK_TWO_TEMPERATURE_LABEL).copied();
+                let disk_two_activity = values
+                    .get(pantau::DISK_TWO_ACTIVITY_LABEL)
+                    .map(|value| value.clamp(0.0, 100.0));
 
                 {
                     let mut histories = history.borrow_mut();
@@ -348,6 +394,12 @@ fn main() -> Result<(), slint::PlatformError> {
                     if let Some(value) = measured {
                         append_sample(&mut histories.measured_power, value, 100.0);
                     }
+                    if let Some(value) = disk_one_activity {
+                        append_sample(&mut histories.disk_one_activity, value, 100.0);
+                    }
+                    if let Some(value) = disk_two_activity {
+                        append_sample(&mut histories.disk_two_activity, value, 100.0);
+                    }
 
                     set_chart_data(
                         &ui,
@@ -356,6 +408,7 @@ fn main() -> Result<(), slint::PlatformError> {
                         ui.get_gpu_plot_viewbox_width(),
                         ui.get_measured_plot_viewbox_width(),
                     );
+                    set_disk_chart_data(&ui, &histories);
                     ui.set_core_samples(ModelRc::new(VecModel::from(samples(&histories.core))));
                     ui.set_temperature_samples(ModelRc::new(VecModel::from(samples(
                         &histories.temperatures,
@@ -385,6 +438,12 @@ fn main() -> Result<(), slint::PlatformError> {
                     ))));
                     ui.set_measured_power_samples(ModelRc::new(VecModel::from(samples(
                         &histories.measured_power,
+                    ))));
+                    ui.set_disk_one_activity_samples(ModelRc::new(VecModel::from(samples(
+                        &histories.disk_one_activity,
+                    ))));
+                    ui.set_disk_two_activity_samples(ModelRc::new(VecModel::from(samples(
+                        &histories.disk_two_activity,
                     ))));
                 }
 
@@ -476,6 +535,30 @@ fn main() -> Result<(), slint::PlatformError> {
                         .unwrap_or_else(|| "—".to_owned())
                         .into(),
                 );
+                ui.set_disk_one_temperature_reading(
+                    disk_one_temperature
+                        .map(|value| format!("{} °C", pantau::format_compact_decimal(value, 1)))
+                        .unwrap_or_else(|| "— °C".to_owned())
+                        .into(),
+                );
+                ui.set_disk_one_activity_reading(
+                    disk_one_activity
+                        .map(|value| format!("{} %", pantau::format_decimal(value, 1)))
+                        .unwrap_or_else(|| "— %".to_owned())
+                        .into(),
+                );
+                ui.set_disk_two_temperature_reading(
+                    disk_two_temperature
+                        .map(|value| format!("{} °C", pantau::format_compact_decimal(value, 1)))
+                        .unwrap_or_else(|| "— °C".to_owned())
+                        .into(),
+                );
+                ui.set_disk_two_activity_reading(
+                    disk_two_activity
+                        .map(|value| format!("{} %", pantau::format_decimal(value, 1)))
+                        .unwrap_or_else(|| "— %".to_owned())
+                        .into(),
+                );
 
                 if core.is_some() {
                     #[cfg(windows)]
@@ -504,7 +587,34 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_measured_power_reading("— W".into());
                 ui.set_gpu_fan_reading("—".into());
                 ui.set_p106_fan_reading("—".into());
+                ui.set_disk_one_temperature_reading("— °C".into());
+                ui.set_disk_one_activity_reading("— %".into());
+                ui.set_disk_two_temperature_reading("— °C".into());
+                ui.set_disk_two_activity_reading("— %".into());
                 ui.set_status(format!("Gagal membaca registry: {error}").into());
+            }
+        }
+
+        match disk_readings {
+            Ok(readings) => {
+                let readings = readings.map(|value| {
+                    value
+                        .map(|value| {
+                            slint::SharedString::from(format!(
+                                "{} %",
+                                pantau::format_decimal(value, 0)
+                            ))
+                        })
+                        .unwrap_or_else(|| slint::SharedString::from("—"))
+                });
+                ui.set_drive_activity_readings(ModelRc::new(VecModel::from(readings.to_vec())));
+            }
+            Err(error) => {
+                ui.set_drive_activity_readings(ModelRc::new(VecModel::from(vec![
+                    slint::SharedString::from("—");
+                    7
+                ])));
+                ui.set_status(format!("Gagal membaca aktivitas disk: {error}").into());
             }
         }
     });
