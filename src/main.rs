@@ -268,6 +268,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_p106_power_reading("— W".into());
     ui.set_hd6670_load_reading("— %".into());
     ui.set_hd6670_temperature_reading("— °C".into());
+    ui.set_hd6670_pwm_reading("PWM —".into());
     ui.set_intel_load_reading("— %".into());
     ui.set_intel_memory_reading("— MB".into());
     ui.set_measured_power_reading("—".into());
@@ -505,6 +506,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let p106_fan_percent = values.get(pantau::P106_FAN_PERCENT_LABEL).copied();
                 let hd6670_load = values.get(pantau::HD6670_D3D_USAGE_LABEL).copied();
                 let hd6670_temperature = values.get(pantau::HD6670_TEMPERATURE_LABEL).copied();
+                let hd6670_pwm = values.get(pantau::HD6670_FAN_PWM_LABEL).copied();
                 let intel_load = values.get(pantau::INTEL_HD530_D3D_USAGE_LABEL).copied();
                 let intel_memory = values.get(pantau::INTEL_HD530_D3D_MEMORY_LABEL).copied();
                 let config = power_config.borrow().clone();
@@ -672,6 +674,12 @@ fn main() -> Result<(), slint::PlatformError> {
                         .unwrap_or_else(|| "— °C".to_owned())
                         .into(),
                 );
+                ui.set_hd6670_pwm_reading(
+                    hd6670_pwm
+                        .map(|value| format!("PWM {}%", pantau::format_grouped_integer(value)))
+                        .unwrap_or_else(|| "PWM —".to_owned())
+                        .into(),
+                );
                 ui.set_intel_load_reading(
                     intel_load
                         .map(|value| format!("{} %", pantau::format_decimal(value, 1)))
@@ -771,6 +779,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_p106_power_reading("— W".into());
                 ui.set_hd6670_load_reading("— %".into());
                 ui.set_hd6670_temperature_reading("— °C".into());
+                ui.set_hd6670_pwm_reading("PWM —".into());
                 ui.set_intel_load_reading("— %".into());
                 ui.set_intel_memory_reading("— MB".into());
                 ui.set_measured_power_reading("—".into());

@@ -10,6 +10,7 @@ pub const P106_TEMPERATURE_LABEL: &str = "GPU Temperature (P106-100)";
 pub const P106_POWER_LABEL: &str = "GPU Power (P106-100)";
 pub const P106_FAN_RPM_LABEL: &str = "GPU Fan";
 pub const P106_FAN_PERCENT_LABEL: &str = "GPU Fan (P106)";
+pub const HD6670_FAN_PWM_LABEL: &str = "GPU Fan PWM (HD 6670)";
 pub const HD6670_D3D_USAGE_LABEL: &str = "GPU D3D Usage (HD6670)";
 pub const HD6670_TEMPERATURE_LABEL: &str = "GPU Thermal Diode (HD6670)";
 pub const INTEL_HD530_D3D_USAGE_LABEL: &str = "GPU D3D Usage (HD 530)";
@@ -300,7 +301,7 @@ mod tests {
         calculate_power, disk_activity_from_idle, format_compact_decimal, format_decimal,
         format_grouped_integer, parse_power_value, parse_vsb_values, power_graph_maximum,
         read_power_config, sample_positions, value_for_label_prefix, PowerConfig, CORE_USAGE_LABEL,
-        MEMORY_LOAD_LABEL,
+        HD6670_FAN_PWM_LABEL, MEMORY_LOAD_LABEL, P106_FAN_PERCENT_LABEL,
     };
     use std::collections::HashMap;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -402,6 +403,12 @@ mod tests {
             ("ValueRaw1", "27.9"),
             ("Label2", MEMORY_LOAD_LABEL),
             ("ValueRaw2", "70.0"),
+            ("Label19", "GPU Core Load (P106-100)"),
+            ("ValueRaw19", "0.0"),
+            ("Label20", P106_FAN_PERCENT_LABEL),
+            ("ValueRaw20", "40"),
+            ("Label21", HD6670_FAN_PWM_LABEL),
+            ("ValueRaw21", "39"),
             ("Label7", "Drive Temperature"),
         ]
         .into_iter()
@@ -411,6 +418,9 @@ mod tests {
 
         assert_eq!(values.get(CORE_USAGE_LABEL), Some(&27.9));
         assert_eq!(values.get(MEMORY_LOAD_LABEL), Some(&70.0));
+        assert_eq!(values.get(P106_FAN_PERCENT_LABEL), Some(&40.0));
+        assert_eq!(values.get(HD6670_FAN_PWM_LABEL), Some(&39.0));
+        assert!(!values.contains_key("GPU Fan PWM (HD6670)"));
         assert_eq!(values.get("Drive Temperature"), Some(&41.0));
         assert!(!values.contains_key("Value1"));
     }

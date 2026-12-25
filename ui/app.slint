@@ -344,6 +344,7 @@ export component MainWindow inherits Window {
     in property <string> p106-power-reading;
     in property <string> hd6670-load-reading;
     in property <string> hd6670-temperature-reading;
+    in property <string> hd6670-pwm-reading;
     in property <string> intel-load-reading;
     in property <string> intel-memory-reading;
     in property <string> measured-power-reading;
@@ -569,12 +570,24 @@ export component MainWindow inherits Window {
     Text {
         x: 10px + root.gpu-column-width + 6px;
         y: root.gpu-title-y;
-        width: root.gpu-column-width;
+        width: root.gpu-column-width * 0.48;
         height: 12px * root.font-scale;
         text: "HD 6670";
         color: #ed5959;
         font-size: 9px * root.font-scale;
         font-weight: 700;
+        overflow: elide;
+    }
+    Text {
+        x: 10px + root.gpu-column-width + 6px + root.gpu-column-width * 0.48;
+        y: root.gpu-title-y;
+        width: root.gpu-column-width * 0.52;
+        height: 12px * root.font-scale;
+        text: root.hd6670-pwm-reading;
+        color: #c8c8c8;
+        font-size: 8px * root.font-scale;
+        horizontal-alignment: right;
+        overflow: elide;
     }
     Text {
         x: 10px + 2 * (root.gpu-column-width + 6px);
