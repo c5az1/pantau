@@ -1,4 +1,7 @@
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 pub const CORE_USAGE_LABEL: &str = "Core Usage (i3 6100)";
 pub const MEMORY_LOAD_LABEL: &str = "Physical Memory Load";
@@ -15,6 +18,156 @@ pub const DISK_ONE_TEMPERATURE_PREFIX: &str = "Drive Temperature (WD1602ABYS-";
 pub const DISK_ONE_ACTIVITY_LABEL: &str = "Total Activity (WD1602ABYS)";
 pub const DISK_TWO_TEMPERATURE_LABEL: &str = "Drive Airflow Temperature (HGST HTS545050A7E680)";
 pub const DISK_TWO_ACTIVITY_LABEL: &str = "Total Activity (HGST HTS545050A7E680)";
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct PowerConfig {
+    pub hdd: f64,
+    pub motherboard: f64,
+    pub cpu_fan: f64,
+    pub hd6670: f64,
+    pub monitor: f64,
+    pub psu_efficiency: f64,
+}
+
+impl Default for PowerConfig {
+    fn default() -> Self {
+        Self {
+            hdd: 0.0,
+            motherboard: 0.0,
+            cpu_fan: 0.0,
+            hd6670: 0.0,
+            monitor: 0.0,
+            psu_efficiency: 75.0,
+        }
+    }
+}
+
+impl PowerConfig {
+    pub fn is_valid(&self) -> bool {
+        [
+            self.hdd,
+            self.motherboard,
+            self.cpu_fan,
+            self.hd6670,
+            self.monitor,
+        ]
+        .into_iter()
+        .all(|value| value.is_finite() && value >= 0.0)
+            && self.manual_inside().is_finite()
+            && self.psu_efficiency.is_finite()
+            && (50.0..=100.0).contains(&self.psu_efficiency)
+    }
+
+    pub fn manual_inside(&self) -> f64 {
+        self.hdd + self.motherboard + self.cpu_fan + self.hd6670
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PowerBreakdown {
+    pub measured: f64,
+    pub manual: f64,
+    pub inside: f64,
+    pub psu_loss: f64,
+    pub monitor: f64,
+    pub total: f64,
+}
+
+pub fn calculate_power(
+    cpu_package: Option<f64>,
+    p106: Option<f64>,
+    config: &PowerConfig,
+) -> Option<PowerBreakdown> {
+    if !config.is_valid() {
+        return None;
+    }
+    let (Some(cpu), Some(gpu)) = (cpu_package, p106) else {
+        return None;
+    };
+    if !cpu.is_finite() || cpu < 0.0 || !gpu.is_finite() || gpu < 0.0 {
+        return None;
+    }
+
+    let measured = cpu + gpu;
+    let manual = config.manual_inside();
+    let inside = measured + manual;
+    let psu_loss = inside / (config.psu_efficiency / 100.0) - inside;
+    let total = inside + psu_loss + config.monitor;
+    if !measured.is_finite() || !inside.is_finite() || !psu_loss.is_finite() || !total.is_finite() {
+        return None;
+    }
+    Some(PowerBreakdown {
+        measured,
+        manual,
+        inside,
+        psu_loss,
+        monitor: config.monitor,
+        total,
+    })
+}
+
+pub fn power_graph_maximum(highest_value: f64) -> f64 {
+    if !highest_value.is_finite() || highest_value < 0.0 {
+        return 100.0;
+    }
+    (highest_value / 50.0)
+        .floor()
+        .mul_add(50.0, 50.0)
+        .max(100.0)
+}
+
+pub fn parse_power_value(value: &str) -> Result<f64, &'static str> {
+    let normalized = value.trim().replace(',', ".");
+    let parsed = normalized
+        .parse::<f64>()
+        .map_err(|_| "Nilai harus berupa angka")?;
+    if parsed.is_finite() && parsed >= 0.0 {
+        Ok(parsed)
+    } else {
+        Err("Nilai harus nol atau lebih")
+    }
+}
+
+pub fn power_config_path() -> io::Result<PathBuf> {
+    let appdata = std::env::var_os("APPDATA").ok_or_else(|| {
+        io::Error::new(io::ErrorKind::NotFound, "variabel APPDATA tidak tersedia")
+    })?;
+    Ok(PathBuf::from(appdata).join("pantau").join("config.json"))
+}
+
+pub fn read_power_config(path: &Path) -> io::Result<PowerConfig> {
+    let contents = match fs::read_to_string(path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(PowerConfig::default()),
+        Err(error) => return Err(error),
+    };
+    let config = serde_json::from_str::<PowerConfig>(&contents).unwrap_or_default();
+    Ok(if config.is_valid() {
+        config
+    } else {
+        PowerConfig::default()
+    })
+}
+
+pub fn write_power_config(path: &Path, config: &PowerConfig) -> io::Result<()> {
+    if !config.is_valid() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "nilai pengaturan daya di luar rentang",
+        ));
+    }
+    let Some(parent) = path.parent() else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "lokasi config tidak valid",
+        ));
+    };
+    fs::create_dir_all(parent)?;
+    let contents = serde_json::to_string_pretty(config)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    fs::write(path, contents)
+}
 
 pub fn value_for_label_prefix(values: &HashMap<String, f64>, prefix: &str) -> Option<f64> {
     values
@@ -144,11 +297,81 @@ pub mod disk_activity;
 #[cfg(test)]
 mod tests {
     use super::{
-        disk_activity_from_idle, format_compact_decimal, format_decimal, format_grouped_integer,
-        parse_vsb_values, sample_positions, value_for_label_prefix, CORE_USAGE_LABEL,
+        calculate_power, disk_activity_from_idle, format_compact_decimal, format_decimal,
+        format_grouped_integer, parse_power_value, parse_vsb_values, power_graph_maximum,
+        read_power_config, sample_positions, value_for_label_prefix, PowerConfig, CORE_USAGE_LABEL,
         MEMORY_LOAD_LABEL,
     };
     use std::collections::HashMap;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temporary_config_path(name: &str) -> std::path::PathBuf {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock is after Unix epoch")
+            .as_nanos();
+        std::env::temp_dir()
+            .join(format!("pantau-{name}-{}-{nonce}", std::process::id()))
+            .join("config.json")
+    }
+
+    #[test]
+    fn calculates_manual_power_psu_loss_and_total() {
+        let config = PowerConfig {
+            hdd: 5.0,
+            motherboard: 20.0,
+            cpu_fan: 2.0,
+            hd6670: 15.0,
+            monitor: 30.0,
+            psu_efficiency: 75.0,
+        };
+        let power = calculate_power(Some(20.0), Some(10.0), &config).unwrap();
+        assert_eq!(power.measured, 30.0);
+        assert_eq!(power.manual, 42.0);
+        assert_eq!(power.inside, 72.0);
+        assert_eq!(power.psu_loss, 24.0);
+        assert_eq!(power.total, 126.0);
+        assert_eq!(calculate_power(None, Some(10.0), &config), None);
+        assert_eq!(calculate_power(Some(20.0), None, &config), None);
+    }
+
+    #[test]
+    fn reads_missing_or_malformed_config_as_defaults() {
+        let path = temporary_config_path("config-default");
+        assert_eq!(read_power_config(&path).unwrap(), PowerConfig::default());
+
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{ invalid json").unwrap();
+        assert_eq!(read_power_config(&path).unwrap(), PowerConfig::default());
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn reads_valid_config_and_rejects_invalid_values_to_defaults() {
+        let path = temporary_config_path("config-values");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            r#"{"hdd":4.5,"motherboard":10.0,"cpu_fan":2.0,"hd6670":12.0,"monitor":40.0,"psu_efficiency":82.0}"#,
+        )
+        .unwrap();
+        let config = read_power_config(&path).unwrap();
+        assert_eq!(config.hdd, 4.5);
+        assert_eq!(config.monitor, 40.0);
+        assert_eq!(config.psu_efficiency, 82.0);
+
+        std::fs::write(&path, r#"{"psu_efficiency":120.0}"#).unwrap();
+        assert_eq!(read_power_config(&path).unwrap(), PowerConfig::default());
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn parses_decimal_comma_and_computes_graph_ceiling() {
+        assert_eq!(parse_power_value(" 12,5 ").unwrap(), 12.5);
+        assert_eq!(power_graph_maximum(100.0), 150.0);
+        assert_eq!(power_graph_maximum(151.0), 200.0);
+        assert_eq!(power_graph_maximum(49.0), 100.0);
+    }
 
     #[test]
     fn formats_decimal_values_with_a_comma_and_groups_integer_units() {

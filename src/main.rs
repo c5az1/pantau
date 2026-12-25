@@ -66,10 +66,6 @@ fn path_commands(history: &VecDeque<f32>, positions: &[f32], maximum: f32) -> (S
     (line, area)
 }
 
-fn measured_power(cpu: Option<f64>, gpu: Option<f64>) -> Option<f64> {
-    cpu.zip(gpu).map(|(cpu, gpu)| cpu + gpu)
-}
-
 fn set_chart_data(
     ui: &MainWindow,
     histories: &ChartHistories,
@@ -168,9 +164,17 @@ fn set_chart_data(
     ui.set_measured_power_sample_positions(ModelRc::new(VecModel::from(
         measured_positions.clone(),
     )));
-    let (line, area) = path_commands(&histories.measured_power, &measured_positions, 100.0);
+    let highest = histories
+        .measured_power
+        .iter()
+        .copied()
+        .fold(0.0_f32, f32::max) as f64;
+    let maximum = pantau::power_graph_maximum(highest) as f32;
+    let (line, area) = path_commands(&histories.measured_power, &measured_positions, maximum);
     ui.set_measured_power_line_commands(line.into());
     ui.set_measured_power_area_commands(area.into());
+    ui.set_measured_power_maximum(maximum);
+    ui.set_measured_power_axis_maximum(format!("{maximum:.0}").into());
 }
 
 fn set_disk_chart_data(ui: &MainWindow, histories: &ChartHistories, viewbox_width: f32) {
@@ -185,9 +189,62 @@ fn set_disk_chart_data(ui: &MainWindow, histories: &ChartHistories, viewbox_widt
     ui.set_disk_two_activity_area_commands(two_area.into());
 }
 
+#[cfg(windows)]
+fn set_windows_icon(window: &slint::Window) -> Result<(), String> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows_sys::Win32::{
+        System::LibraryLoader::GetModuleHandleW,
+        UI::WindowsAndMessaging::{
+            LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTSIZE, LR_SHARED,
+            WM_SETICON,
+        },
+    };
+
+    let window_handle = window.window_handle();
+    let handle = window_handle
+        .window_handle()
+        .map_err(|error| error.to_string())?;
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return Err("backend tidak menyediakan HWND Windows".to_owned());
+    };
+    unsafe {
+        let instance = GetModuleHandleW(std::ptr::null());
+        let icon = LoadImageW(
+            instance,
+            1usize as *const u16,
+            IMAGE_ICON,
+            0,
+            0,
+            LR_DEFAULTSIZE | LR_SHARED,
+        );
+        if icon.is_null() {
+            return Err("resource ikon tidak ditemukan di pantau.exe".to_owned());
+        }
+        let hwnd = handle.hwnd.get() as *mut std::ffi::c_void;
+        SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, icon as isize);
+        SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, icon as isize);
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
     ui.window().set_size(LogicalSize::new(500.0, 660.0));
+    #[cfg(windows)]
+    let config_result = pantau::power_config_path()
+        .and_then(|path| pantau::read_power_config(&path).map(|config| (config, Some(path))));
+    #[cfg(not(windows))]
+    let config_result: std::io::Result<(pantau::PowerConfig, Option<std::path::PathBuf>)> =
+        Ok((pantau::PowerConfig::default(), None));
+    let (initial_config, config_file, config_error) = match config_result {
+        Ok((config, path)) => (config, path, None),
+        Err(error) => (
+            pantau::PowerConfig::default(),
+            None,
+            Some(error.to_string()),
+        ),
+    };
+    let power_config = Rc::new(RefCell::new(initial_config));
     let history = Rc::new(RefCell::new(ChartHistories::default()));
     ui.set_core_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
     ui.set_temperature_samples(ModelRc::new(VecModel::from(Vec::<f32>::new())));
@@ -213,7 +270,11 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_hd6670_temperature_reading("— °C".into());
     ui.set_intel_load_reading("— %".into());
     ui.set_intel_memory_reading("— MB".into());
-    ui.set_measured_power_reading("— W".into());
+    ui.set_measured_power_reading("—".into());
+    ui.set_measured_power_detail_one("terukur — · manual 0".into());
+    ui.set_measured_power_detail_two("PSU — · monitor 0 W".into());
+    ui.set_measured_power_maximum(100.0);
+    ui.set_measured_power_axis_maximum("100".into());
     ui.set_gpu_fan_reading("—".into());
     ui.set_p106_fan_reading("—".into());
     ui.set_disk_one_temperature_reading("— °C".into());
@@ -261,6 +322,88 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Some(ui) = weak_ui.upgrade() {
             let scale = next_font_scale(ui.get_font_scale(), direction);
             ui.set_font_scale(scale);
+        }
+    });
+
+    let (weak_ui, open_power_config) = (ui.as_weak(), power_config.clone());
+    ui.on_open_power_settings(move || {
+        if let Some(ui) = weak_ui.upgrade() {
+            let config = open_power_config.borrow();
+            ui.set_hdd_input(pantau::format_compact_decimal(config.hdd, 1).into());
+            ui.set_motherboard_input(pantau::format_compact_decimal(config.motherboard, 1).into());
+            ui.set_cpu_fan_input(pantau::format_compact_decimal(config.cpu_fan, 1).into());
+            ui.set_hd6670_input(pantau::format_compact_decimal(config.hd6670, 1).into());
+            ui.set_monitor_input(pantau::format_compact_decimal(config.monitor, 1).into());
+            ui.set_psu_efficiency_input(
+                pantau::format_compact_decimal(config.psu_efficiency, 1).into(),
+            );
+            ui.set_context_menu_visible(false);
+            ui.set_power_settings_visible(true);
+        }
+    });
+
+    let (weak_ui, save_power_config, config_file) =
+        (ui.as_weak(), power_config.clone(), config_file.clone());
+    ui.on_save_power_settings(
+        move |hdd, motherboard, cpu_fan, hd6670, monitor, efficiency| {
+            let values = [
+                pantau::parse_power_value(hdd.as_str()),
+                pantau::parse_power_value(motherboard.as_str()),
+                pantau::parse_power_value(cpu_fan.as_str()),
+                pantau::parse_power_value(hd6670.as_str()),
+                pantau::parse_power_value(monitor.as_str()),
+                pantau::parse_power_value(efficiency.as_str()),
+            ];
+            let parsed = values.into_iter().collect::<Result<Vec<_>, _>>();
+            let config = match parsed {
+                Ok(values) => pantau::PowerConfig {
+                    hdd: values[0],
+                    motherboard: values[1],
+                    cpu_fan: values[2],
+                    hd6670: values[3],
+                    monitor: values[4],
+                    psu_efficiency: values[5],
+                },
+                Err(error) => {
+                    if let Some(ui) = weak_ui.upgrade() {
+                        ui.set_status(format!("Pengaturan daya tidak valid: {error}").into());
+                    }
+                    return;
+                }
+            };
+            if !(50.0..=100.0).contains(&config.psu_efficiency) {
+                if let Some(ui) = weak_ui.upgrade() {
+                    ui.set_status("Efisiensi PSU harus 50-100%".into());
+                }
+                return;
+            }
+
+            let Some(path) = config_file.as_deref() else {
+                if let Some(ui) = weak_ui.upgrade() {
+                    ui.set_status("Gagal menyimpan: lokasi APPDATA tidak tersedia".into());
+                }
+                return;
+            };
+            if let Err(error) = pantau::write_power_config(path, &config) {
+                if let Some(ui) = weak_ui.upgrade() {
+                    ui.set_status(format!("Gagal menyimpan config daya: {error}").into());
+                }
+                return;
+            }
+            *save_power_config.borrow_mut() = config;
+            if let Some(ui) = weak_ui.upgrade() {
+                ui.set_power_settings_visible(false);
+                ui.set_status("Pengaturan daya tersimpan".into());
+            }
+        },
+    );
+
+    let weak_ui = ui.as_weak();
+    ui.on_close_application(move || {
+        if let Err(error) = slint::quit_event_loop() {
+            if let Some(ui) = weak_ui.upgrade() {
+                ui.set_status(format!("Gagal menutup aplikasi: {error}").into());
+            }
         }
     });
 
@@ -314,11 +457,19 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_status("HKCU\\Software\\HWiNFO64\\VSB".into());
     #[cfg(not(windows))]
     ui.set_status("Data registry hanya tersedia di Windows".into());
+    if let Some(error) = config_error {
+        ui.set_status(format!("Gagal membaca config daya: {error}").into());
+    }
+
+    #[cfg(windows)]
+    if let Err(error) = set_windows_icon(&ui.window()) {
+        ui.set_status(format!("Gagal memasang ikon jendela: {error}").into());
+    }
 
     #[cfg(windows)]
     let mut disk_activity = pantau::disk_activity::DiskActivityMonitor::new();
 
-    let weak_ui = ui.as_weak();
+    let (weak_ui, power_config) = (ui.as_weak(), power_config.clone());
     let timer = Timer::default();
     timer.start(TimerMode::Repeated, Duration::from_secs(2), move || {
         #[cfg(windows)]
@@ -356,7 +507,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 let hd6670_temperature = values.get(pantau::HD6670_TEMPERATURE_LABEL).copied();
                 let intel_load = values.get(pantau::INTEL_HD530_D3D_USAGE_LABEL).copied();
                 let intel_memory = values.get(pantau::INTEL_HD530_D3D_MEMORY_LABEL).copied();
-                let measured = measured_power(power, p106_power);
+                let config = power_config.borrow().clone();
+                let breakdown = pantau::calculate_power(power, p106_power, &config);
                 let disk_one_temperature =
                     pantau::value_for_label_prefix(&values, pantau::DISK_ONE_TEMPERATURE_PREFIX);
                 let disk_one_activity = values
@@ -402,8 +554,12 @@ fn main() -> Result<(), slint::PlatformError> {
                     if let Some(value) = intel_memory {
                         append_sample(&mut histories.intel_memory, value, 1024.0);
                     }
-                    if let Some(value) = measured {
-                        append_sample(&mut histories.measured_power, value, 100.0);
+                    if let Some(value) = breakdown.map(|power| power.total) {
+                        append_sample(
+                            &mut histories.measured_power,
+                            value,
+                            pantau::power_graph_maximum(value),
+                        );
                     }
                     if let Some(value) = disk_one_activity {
                         append_sample(&mut histories.disk_one_activity, value, 100.0);
@@ -529,10 +685,32 @@ fn main() -> Result<(), slint::PlatformError> {
                         .into(),
                 );
                 ui.set_measured_power_reading(
-                    measured
-                        .map(|value| format!("{} W", pantau::format_decimal(value, 1)))
-                        .unwrap_or_else(|| "— W".to_owned())
+                    breakdown
+                        .map(|power| {
+                            format!("{} W", pantau::format_compact_decimal(power.total, 1))
+                        })
+                        .unwrap_or_else(|| "—".to_owned())
                         .into(),
+                );
+                ui.set_measured_power_detail_one(
+                    format!(
+                        "terukur {} · manual {}",
+                        breakdown
+                            .map(|power| pantau::format_compact_decimal(power.measured, 1))
+                            .unwrap_or_else(|| "—".to_owned()),
+                        pantau::format_compact_decimal(config.manual_inside(), 1)
+                    )
+                    .into(),
+                );
+                ui.set_measured_power_detail_two(
+                    format!(
+                        "PSU {} · monitor {} W",
+                        breakdown
+                            .map(|power| pantau::format_compact_decimal(power.psu_loss, 1))
+                            .unwrap_or_else(|| "—".to_owned()),
+                        pantau::format_compact_decimal(config.monitor, 1)
+                    )
+                    .into(),
                 );
                 ui.set_gpu_fan_reading(
                     p106_fan_rpm
@@ -595,7 +773,22 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_hd6670_temperature_reading("— °C".into());
                 ui.set_intel_load_reading("— %".into());
                 ui.set_intel_memory_reading("— MB".into());
-                ui.set_measured_power_reading("— W".into());
+                ui.set_measured_power_reading("—".into());
+                let config = power_config.borrow();
+                ui.set_measured_power_detail_one(
+                    format!(
+                        "terukur — · manual {}",
+                        pantau::format_compact_decimal(config.manual_inside(), 1)
+                    )
+                    .into(),
+                );
+                ui.set_measured_power_detail_two(
+                    format!(
+                        "PSU — · monitor {} W",
+                        pantau::format_compact_decimal(config.monitor, 1)
+                    )
+                    .into(),
+                );
                 ui.set_gpu_fan_reading("—".into());
                 ui.set_p106_fan_reading("—".into());
                 ui.set_disk_one_temperature_reading("— °C".into());
@@ -635,7 +828,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{measured_power, next_font_scale, path_commands};
+    use super::{next_font_scale, path_commands};
     use std::collections::VecDeque;
 
     #[test]
@@ -657,13 +850,6 @@ mod tests {
             area,
             "M 0.000 50.000 L 0.000 50.000 L 100.000 0.000 L 100.000 100 L 0.000 100 Z"
         );
-    }
-
-    #[test]
-    fn measured_power_requires_both_cpu_and_p106_readings() {
-        assert!((measured_power(Some(24.9), Some(5.7)).unwrap() - 30.6).abs() < 1e-9);
-        assert_eq!(measured_power(None, Some(5.7)), None);
-        assert_eq!(measured_power(Some(24.9), None), None);
     }
 
     #[test]
