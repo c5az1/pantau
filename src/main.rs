@@ -273,7 +273,8 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_intel_memory_reading("— MB".into());
     ui.set_measured_power_reading("—".into());
     ui.set_measured_power_detail_one("terukur — · manual 0".into());
-    ui.set_measured_power_detail_two("PSU — · monitor 0 W".into());
+    ui.set_measured_power_detail_two("PSU —".into());
+    ui.set_measured_power_detail_three("monitor 0 W".into());
     ui.set_measured_power_maximum(100.0);
     ui.set_measured_power_axis_maximum("100".into());
     ui.set_gpu_fan_reading("—".into());
@@ -321,8 +322,15 @@ fn main() -> Result<(), slint::PlatformError> {
     let weak_ui = ui.as_weak();
     ui.on_zoom(move |direction| {
         if let Some(ui) = weak_ui.upgrade() {
+            let previous_scale = ui.get_font_scale();
             let scale = next_font_scale(ui.get_font_scale(), direction);
+            let (width, height) = window_size(&ui);
             ui.set_font_scale(scale);
+            if scale != previous_scale {
+                let size_scale = scale / previous_scale;
+                ui.window()
+                    .set_size(LogicalSize::new(width * size_scale, height * size_scale));
+            }
         }
     });
 
@@ -712,10 +720,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 );
                 ui.set_measured_power_detail_two(
                     format!(
-                        "PSU {} · monitor {} W",
+                        "PSU {}",
                         breakdown
                             .map(|power| pantau::format_compact_decimal(power.psu_loss, 1))
-                            .unwrap_or_else(|| "—".to_owned()),
+                            .unwrap_or_else(|| "—".to_owned())
+                    )
+                    .into(),
+                );
+                ui.set_measured_power_detail_three(
+                    format!(
+                        "monitor {} W",
                         pantau::format_compact_decimal(config.monitor, 1)
                     )
                     .into(),
@@ -791,9 +805,10 @@ fn main() -> Result<(), slint::PlatformError> {
                     )
                     .into(),
                 );
-                ui.set_measured_power_detail_two(
+                ui.set_measured_power_detail_two("PSU —".into());
+                ui.set_measured_power_detail_three(
                     format!(
-                        "PSU — · monitor {} W",
+                        "monitor {} W",
                         pantau::format_compact_decimal(config.monitor, 1)
                     )
                     .into(),

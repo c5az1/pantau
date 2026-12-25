@@ -3,6 +3,8 @@ component MetricChart inherits Rectangle {
     in property <string> reading;
     in property <string> secondary-detail-one: "";
     in property <string> secondary-detail-two: "";
+    in property <string> secondary-detail-three: "";
+    in property <bool> total-power-layout: false;
     in property <string> axis-maximum;
     in property <float> font-scale: 1;
     in property <float> maximum: 100;
@@ -24,7 +26,7 @@ component MetricChart inherits Rectangle {
     border-width: 1px;
     border-color: #3e3e3e;
 
-    Text {
+    if !root.total-power-layout : Text {
         x: 8px;
         y: 5px;
         width: (root.width - 16px) * 0.48;
@@ -34,7 +36,7 @@ component MetricChart inherits Rectangle {
         font-size: 8px * root.font-scale;
         overflow: elide;
     }
-    if root.secondary-detail-one != "" : Text {
+    if !root.total-power-layout && root.secondary-detail-one != "" : Text {
         x: 8px;
         y: 18px;
         width: root.width - 16px;
@@ -44,7 +46,7 @@ component MetricChart inherits Rectangle {
         font-size: 7px * root.font-scale;
         overflow: elide;
     }
-    if root.secondary-detail-two != "" : Text {
+    if !root.total-power-layout && root.secondary-detail-two != "" : Text {
         x: 8px;
         y: 27px;
         width: root.width - 16px;
@@ -54,7 +56,7 @@ component MetricChart inherits Rectangle {
         font-size: 7px * root.font-scale;
         overflow: elide;
     }
-    Text {
+    if !root.total-power-layout : Text {
         x: root.width * 0.52;
         y: 4px;
         width: root.width * 0.44 - 8px;
@@ -66,12 +68,63 @@ component MetricChart inherits Rectangle {
         horizontal-alignment: right;
         overflow: elide;
     }
+    if root.total-power-layout : Text {
+        x: root.width * 0.5 + 7px;
+        y: 3px * root.font-scale;
+        width: root.width * 0.5 - 14px;
+        height: 11px * root.font-scale;
+        text: root.label;
+        color: #d0d0d0;
+        font-size: 9px * root.font-scale;
+        overflow: elide;
+    }
+    if root.total-power-layout : Text {
+        x: root.width * 0.5 + 7px;
+        y: 14px * root.font-scale;
+        width: root.width * 0.5 - 14px;
+        height: 20px * root.font-scale;
+        text: root.reading;
+        color: root.line-color;
+        font-size: 17px * root.font-scale;
+        font-weight: 700;
+        overflow: elide;
+    }
+    if root.total-power-layout : Text {
+        x: root.width * 0.5 + 7px;
+        y: 34px * root.font-scale;
+        width: root.width * 0.5 - 14px;
+        height: 10px * root.font-scale;
+        text: root.secondary-detail-one;
+        color: #a0a0a0;
+        font-size: 8.5px * root.font-scale;
+        overflow: elide;
+    }
+    if root.total-power-layout : Text {
+        x: root.width * 0.5 + 7px;
+        y: 44px * root.font-scale;
+        width: root.width * 0.5 - 14px;
+        height: 10px * root.font-scale;
+        text: root.secondary-detail-two;
+        color: #a0a0a0;
+        font-size: 8.5px * root.font-scale;
+        overflow: elide;
+    }
+    if root.total-power-layout : Text {
+        x: root.width * 0.5 + 7px;
+        y: 54px * root.font-scale;
+        width: root.width * 0.5 - 14px;
+        height: 10px * root.font-scale;
+        text: root.secondary-detail-three;
+        color: #a0a0a0;
+        font-size: 8.5px * root.font-scale;
+        overflow: elide;
+    }
 
     plot := Rectangle {
-        x: 8px;
-        y: root.secondary-detail-one != "" ? 38px : max(22px, 10px + 12px * root.font-scale);
-        width: root.width - 16px;
-        height: max(1px, root.height - plot.y - 7px);
+        x: root.total-power-layout ? 7px : 8px;
+        y: root.total-power-layout ? 7px : (root.secondary-detail-one != "" ? 38px : max(22px, 10px + 12px * root.font-scale));
+        width: root.total-power-layout ? root.width * 0.5 - 11px : root.width - 16px;
+        height: root.total-power-layout ? max(1px, root.height - 14px) : max(1px, root.height - plot.y - 7px);
         background: #252525;
 
         for level in [1.0, 0.5, 0.0] : Rectangle {
@@ -350,6 +403,7 @@ export component MainWindow inherits Window {
     in property <string> measured-power-reading;
     in property <string> measured-power-detail-one;
     in property <string> measured-power-detail-two;
+    in property <string> measured-power-detail-three;
     in property <string> gpu-fan-reading;
     in property <string> p106-fan-reading;
     in property <string> disk-one-temperature-reading;
@@ -377,6 +431,12 @@ export component MainWindow inherits Window {
             if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
                 self.sx = self.mouse-x;
                 self.sy = self.mouse-y;
+            }
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.context-menu-x = min(self.mouse-x, root.width - 188px);
+                root.context-menu-y = min(self.mouse-y, root.height - 70px);
+                root.context-menu-visible = true;
+                return EventResult.accept;
             }
         }
         moved => {
@@ -736,6 +796,8 @@ export component MainWindow inherits Window {
         reading: root.measured-power-reading;
         secondary-detail-one: root.measured-power-detail-one;
         secondary-detail-two: root.measured-power-detail-two;
+        secondary-detail-three: root.measured-power-detail-three;
+        total-power-layout: true;
         axis-maximum: root.measured-power-axis-maximum;
         maximum: root.measured-power-maximum;
         samples: root.measured-power-samples;
@@ -861,22 +923,6 @@ export component MainWindow inherits Window {
         drive-letter: "I:";
         reading: root.drive-activity-readings[6];
         font-scale: root.font-scale;
-    }
-
-    TouchArea {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-        pointer-event(e) => {
-            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
-                root.context-menu-x = min(self.mouse-x, root.width - 188px);
-                root.context-menu-y = min(self.mouse-y, root.height - 70px);
-                root.context-menu-visible = true;
-                return EventResult.accept;
-            }
-            return EventResult.reject;
-        }
     }
 
     TouchArea {
