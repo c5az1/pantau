@@ -15,10 +15,131 @@ pub const HD6670_D3D_USAGE_LABEL: &str = "GPU D3D Usage (HD6670)";
 pub const HD6670_TEMPERATURE_LABEL: &str = "GPU Thermal Diode (HD6670)";
 pub const INTEL_HD530_D3D_USAGE_LABEL: &str = "GPU D3D Usage (HD 530)";
 pub const INTEL_HD530_D3D_MEMORY_LABEL: &str = "GPU D3D Memory Dynamic (HD 530)";
-pub const DISK_ONE_TEMPERATURE_PREFIX: &str = "Drive Temperature (WD1602ABYS-";
-pub const DISK_ONE_ACTIVITY_LABEL: &str = "Total Activity (WD1602ABYS)";
-pub const DISK_TWO_TEMPERATURE_LABEL: &str = "Drive Airflow Temperature (HGST HTS545050A7E680)";
-pub const DISK_TWO_ACTIVITY_LABEL: &str = "Total Activity (HGST HTS545050A7E680)";
+pub const DISK_ACTIVITY_LABEL_PREFIX: &str = "Total Activity (";
+pub const DISK_TEMPERATURE_LABEL_PREFIX: &str = "Drive Temperature (";
+pub const DISK_AIRFLOW_TEMPERATURE_LABEL_PREFIX: &str = "Drive Airflow Temperature (";
+pub const NVME_BUS_TYPE: i32 = 17;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PhysicalDiskReading {
+    pub name: String,
+    pub temperature: Option<f64>,
+    pub activity: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DiskTypeDescriptor {
+    pub model: String,
+    pub bus_type: Option<i32>,
+    pub incurs_seek_penalty: Option<bool>,
+}
+
+pub fn detect_physical_disks(values: &HashMap<String, f64>) -> Vec<PhysicalDiskReading> {
+    let mut disks = values
+        .iter()
+        .filter_map(|(label, activity)| {
+            let name = label
+                .strip_prefix(DISK_ACTIVITY_LABEL_PREFIX)?
+                .strip_suffix(')')?
+                .trim();
+            if name.is_empty() || !activity.is_finite() {
+                return None;
+            }
+
+            Some(PhysicalDiskReading {
+                name: name.to_owned(),
+                temperature: find_disk_temperature(values, name),
+                activity: activity.clamp(0.0, 100.0),
+            })
+        })
+        .collect::<Vec<_>>();
+
+    disks.sort_by(|left, right| {
+        disk_sort_group(&left.name)
+            .cmp(&disk_sort_group(&right.name))
+            .then_with(|| normalize_model(&left.name).cmp(&normalize_model(&right.name)))
+            .then_with(|| left.name.cmp(&right.name))
+    });
+    disks
+}
+
+fn find_disk_temperature(values: &HashMap<String, f64>, name: &str) -> Option<f64> {
+    [
+        DISK_TEMPERATURE_LABEL_PREFIX,
+        DISK_AIRFLOW_TEMPERATURE_LABEL_PREFIX,
+    ]
+    .into_iter()
+    .find_map(|prefix| {
+        let mut matches = values
+            .iter()
+            .filter_map(|(label, value)| {
+                let model = label.strip_prefix(prefix)?.strip_suffix(')')?;
+                (value.is_finite() && model_text_matches(name, model)).then_some((label, value))
+            })
+            .collect::<Vec<_>>();
+        matches.sort_by(|left, right| left.0.cmp(right.0));
+        matches.first().map(|(_, value)| **value)
+    })
+}
+
+fn disk_sort_group(name: &str) -> u8 {
+    let normalized = normalize_model(name);
+    if normalized.starts_with("WD") {
+        0
+    } else if normalized.starts_with("HGST") {
+        1
+    } else {
+        2
+    }
+}
+
+fn normalize_model(model: &str) -> String {
+    model
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
+fn model_text_matches(name: &str, model: &str) -> bool {
+    let name = normalize_model(name);
+    let model = normalize_model(model);
+    if name.is_empty() || model.is_empty() {
+        return false;
+    }
+    if name == model {
+        return true;
+    }
+    let is_model_suffix = |shorter: &str, longer: &str| {
+        longer
+            .strip_prefix(shorter)
+            .is_some_and(|suffix| suffix.starts_with('-') || suffix.starts_with('_'))
+    };
+    is_model_suffix(&name, &model) || is_model_suffix(&model, &name)
+}
+
+pub fn disk_type_label(
+    bus_type: Option<i32>,
+    incurs_seek_penalty: Option<bool>,
+) -> Option<&'static str> {
+    match (bus_type, incurs_seek_penalty) {
+        (Some(NVME_BUS_TYPE), Some(_)) => Some("NVMe"),
+        (Some(_), Some(false)) => Some("SSD"),
+        (Some(_), Some(true)) => Some("HDD"),
+        _ => None,
+    }
+}
+
+pub fn match_disk_type(name: &str, devices: &[DiskTypeDescriptor]) -> Option<&'static str> {
+    let mut matching = devices
+        .iter()
+        .filter(|device| model_text_matches(name, &device.model));
+    let device = matching.next()?;
+    if matching.next().is_some() {
+        return None;
+    }
+    disk_type_label(device.bus_type, device.incurs_seek_penalty)
+}
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
@@ -408,14 +529,18 @@ pub mod registry {
 
 #[cfg(windows)]
 pub mod disk_activity;
+pub mod disk_types;
 
 #[cfg(test)]
 mod tests {
     use super::{
-        calculate_power, disk_activity_from_idle, format_compact_decimal, format_decimal,
-        format_grouped_integer, parse_power_value, parse_vsb_values, power_graph_maximum,
-        read_power_config, sample_positions, value_for_label_prefix, PowerConfig, CORE_USAGE_LABEL,
-        HD6670_FAN_PWM_LABEL, MEMORY_LOAD_LABEL, P106_FAN_PERCENT_LABEL,
+        calculate_power, detect_physical_disks, disk_activity_from_idle, disk_type_label,
+        format_compact_decimal, format_decimal, format_grouped_integer, match_disk_type,
+        parse_power_value, parse_vsb_values, power_graph_maximum, read_power_config,
+        sample_positions, DiskTypeDescriptor, PowerConfig, CORE_USAGE_LABEL,
+        DISK_ACTIVITY_LABEL_PREFIX, DISK_AIRFLOW_TEMPERATURE_LABEL_PREFIX,
+        DISK_TEMPERATURE_LABEL_PREFIX, HD6670_FAN_PWM_LABEL, MEMORY_LOAD_LABEL, NVME_BUS_TYPE,
+        P106_FAN_PERCENT_LABEL,
     };
     use std::collections::HashMap;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -586,15 +711,99 @@ mod tests {
     }
 
     #[test]
-    fn disk_temperature_prefix_lookup_does_not_require_a_serial_suffix() {
-        let values = HashMap::from([(
-            "Drive Temperature (WD1602ABYS-varying-suffix)".to_owned(),
-            41.0,
-        )]);
+    fn detects_two_disks_from_activity_labels_and_matches_temperature_suffixes() {
+        let values = HashMap::from([
+            (
+                format!("{DISK_ACTIVITY_LABEL_PREFIX}HGST HTS545050A7E680)"),
+                12.0,
+            ),
+            (
+                format!("{DISK_AIRFLOW_TEMPERATURE_LABEL_PREFIX}HGST HTS545050A7E680)"),
+                35.0,
+            ),
+            (format!("{DISK_ACTIVITY_LABEL_PREFIX}WD1602ABYS)"), 7.0),
+            (
+                format!("{DISK_TEMPERATURE_LABEL_PREFIX}WD1602ABYS-serial-suffix)"),
+                41.0,
+            ),
+        ]);
+
+        let disks = detect_physical_disks(&values);
+
+        assert_eq!(disks.len(), 2);
+        assert_eq!(disks[0].name, "WD1602ABYS");
+        assert_eq!(disks[0].temperature, Some(41.0));
+        assert_eq!(disks[1].name, "HGST HTS545050A7E680");
+        assert_eq!(disks[1].temperature, Some(35.0));
+    }
+
+    #[test]
+    fn detects_three_disks_and_orders_new_models_after_wd_and_hgst() {
+        let values = HashMap::from([
+            (format!("{DISK_ACTIVITY_LABEL_PREFIX}Other Disk B)"), 3.0),
+            (format!("{DISK_ACTIVITY_LABEL_PREFIX}HGST Disk)"), 2.0),
+            (format!("{DISK_ACTIVITY_LABEL_PREFIX}WD Disk)"), 1.0),
+        ]);
+
+        let disks = detect_physical_disks(&values);
 
         assert_eq!(
-            value_for_label_prefix(&values, "Drive Temperature (WD1602ABYS-"),
-            Some(41.0)
+            disks
+                .iter()
+                .map(|disk| disk.name.as_str())
+                .collect::<Vec<_>>(),
+            ["WD Disk", "HGST Disk", "Other Disk B"]
+        );
+        assert!(disks.iter().all(|disk| disk.temperature.is_none()));
+    }
+
+    #[test]
+    fn detects_four_disks_and_alphabetizes_new_models() {
+        let values = HashMap::from([
+            (format!("{DISK_ACTIVITY_LABEL_PREFIX}Zeta)"), 4.0),
+            (format!("{DISK_ACTIVITY_LABEL_PREFIX}WD Disk)"), 1.0),
+            (format!("{DISK_ACTIVITY_LABEL_PREFIX}Alpha)"), 3.0),
+            (format!("{DISK_ACTIVITY_LABEL_PREFIX}HGST Disk)"), 2.0),
+        ]);
+
+        let disks = detect_physical_disks(&values);
+
+        assert_eq!(
+            disks
+                .iter()
+                .map(|disk| disk.name.as_str())
+                .collect::<Vec<_>>(),
+            ["WD Disk", "HGST Disk", "Alpha", "Zeta"]
+        );
+    }
+
+    #[test]
+    fn disk_kind_uses_bus_and_seek_penalty_without_guessing_on_failures() {
+        assert_eq!(
+            disk_type_label(Some(NVME_BUS_TYPE), Some(true)),
+            Some("NVMe")
+        );
+        assert_eq!(disk_type_label(Some(3), Some(false)), Some("SSD"));
+        assert_eq!(disk_type_label(Some(3), Some(true)), Some("HDD"));
+        assert_eq!(disk_type_label(Some(3), None), None);
+        assert_eq!(disk_type_label(None, Some(false)), None);
+    }
+
+    #[test]
+    fn disk_type_match_ignores_whitespace_and_case_and_rejects_ambiguity() {
+        let device = DiskTypeDescriptor {
+            model: "  Wd 1602ABYS-18B7A0 ".to_owned(),
+            bus_type: Some(3),
+            incurs_seek_penalty: Some(true),
+        };
+        assert_eq!(
+            match_disk_type("wd1602abys", &[device.clone()]),
+            Some("HDD")
+        );
+        assert_eq!(match_disk_type("unmatched", &[device.clone()]), None);
+        assert_eq!(
+            match_disk_type("WD1602ABYS", &[device.clone(), device]),
+            None
         );
     }
 }

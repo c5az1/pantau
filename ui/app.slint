@@ -204,8 +204,24 @@ component MetricChart inherits Rectangle {
     }
 }
 
+export struct PhysicalDiskItem {
+    name: string,
+    kind: string,
+    temperature: string,
+    activity: string,
+    samples: [float],
+    line_commands: string,
+    area_commands: string,
+}
+
+export struct DriveActivityItem {
+    letter: string,
+    reading: string,
+}
+
 component DiskActivityRow inherits Rectangle {
     in property <string> drive-name;
+    in property <string> drive-kind;
     in property <string> temperature-reading;
     in property <string> activity-reading;
     in property <[float]> samples;
@@ -229,7 +245,7 @@ component DiskActivityRow inherits Rectangle {
     Text {
         x: 8px;
         y: 4px;
-        width: root.width * 0.3 - 12px;
+        width: root.width * 0.72 - 12px;
         height: 12px * root.font-scale;
         text: root.drive-name;
         color: white;
@@ -238,10 +254,21 @@ component DiskActivityRow inherits Rectangle {
         overflow: elide;
     }
     Text {
+        x: root.width * 0.72;
+        y: 4px;
+        width: root.width * 0.28 - 8px;
+        height: 10px * root.font-scale;
+        text: root.drive-kind;
+        color: #a0a0a0;
+        font-size: 7px * root.font-scale;
+        horizontal-alignment: right;
+        overflow: elide;
+    }
+    Text {
         x: 8px;
-        y: root.height * 0.48;
-        width: root.width * 0.3 - 12px;
-        height: 14px * root.font-scale;
+        y: 17px * root.font-scale;
+        width: root.width * 0.48 - 12px;
+        height: 12px * root.font-scale;
         text: root.temperature-reading;
         color: root.line-color;
         font-size: 10px * root.font-scale;
@@ -249,10 +276,10 @@ component DiskActivityRow inherits Rectangle {
         overflow: elide;
     }
     Text {
-        x: root.width * 0.32;
-        y: 3px;
-        width: root.width * 0.65 - 8px;
-        height: 12px * root.font-scale;
+        x: root.width * 0.5;
+        y: 17px * root.font-scale;
+        width: root.width * 0.5 - 8px;
+        height: 11px * root.font-scale;
         text: "aktivitas " + root.activity-reading;
         color: #c8c8c8;
         font-size: 8px * root.font-scale;
@@ -260,10 +287,10 @@ component DiskActivityRow inherits Rectangle {
         overflow: elide;
     }
     plot := Rectangle {
-        x: root.width * 0.3;
-        y: max(16px, 3px + 12px * root.font-scale);
-        width: root.width - plot.x - 8px;
-        height: root.height - plot.y - 4px;
+        x: 8px;
+        y: 31px * root.font-scale;
+        width: root.width - 16px;
+        height: max(1px, root.height - plot.y - 4px);
         background: transparent;
 
         if root.samples.length > 0 : Path {
@@ -337,7 +364,7 @@ export component MainWindow inherits Window {
     callback chart-width-changed(float);
     callback gpu-chart-width-changed(float);
     callback measured-chart-width-changed(float);
-    callback disk-chart-width-changed(float);
+    callback disk-chart-width-changed(int, float);
     callback zoom(int);
     callback open-power-settings;
     callback save-power-settings(string, string, string, string, string, string, bool);
@@ -354,15 +381,18 @@ export component MainWindow inherits Window {
     in property <string> measured-power-axis-maximum: "100";
     out property <length> section-title-y: max(36px, 13px + 16px * root.font-scale);
     out property <length> charts-top: root.section-title-y + 12px * root.font-scale + 4px;
-    out property <length> disk-content-reserve: 160px * root.font-scale;
+    out property <int> physical-disk-rows: root.physical-disks.length <= 2 ? root.physical-disks.length : (root.physical-disks.length + 1) / 2;
+    out property <int> logical-drive-rows: (root.logical-drives.length + 6) / 7;
+    out property <length> disk-card-row-height: 56px * root.font-scale;
+    out property <length> disk-content-reserve: 32px + root.physical-disk-rows * (root.disk-card-row-height + 4px) + root.logical-drive-rows * (22px * root.font-scale + 4px) + 32px * root.font-scale;
     out property <length> chart-row-height: max(1px, (root.height - root.charts-top - 12px * root.font-scale - 44px - root.disk-content-reserve) / 5);
     out property <length> gpu-title-y: root.charts-top + 2 * root.chart-row-height + 13px;
     out property <length> gpu-charts-top: root.gpu-title-y + 12px * root.font-scale + 4px;
     out property <length> gpu-column-width: (root.width - 32px) / 3;
     out property <length> disk-title-y: root.gpu-charts-top + 3 * root.chart-row-height + 20px;
     out property <length> disk-row-y: root.disk-title-y + 16px * root.font-scale + 4px;
-    out property <length> disk-row-height: 40px * root.font-scale;
-    out property <length> drive-title-y: root.disk-row-y + 2 * root.disk-row-height + 12px;
+    out property <length> disk-column-width: (root.width - 32px) / 2;
+    out property <length> drive-title-y: root.disk-row-y + root.physical-disk-rows * (root.disk-card-row-height + 4px) + 8px;
     out property <length> drive-tiles-y: root.drive-title-y + 12px * root.font-scale + 4px;
     out property <length> drive-tile-width: (root.width - 50px) / 7;
 
@@ -433,23 +463,26 @@ export component MainWindow inherits Window {
     in property <string> measured-power-detail-three;
     in property <string> gpu-fan-reading;
     in property <string> p106-fan-reading;
-    in property <string> disk-one-temperature-reading;
-    in property <string> disk-one-activity-reading;
-    in property <[float]> disk-one-activity-samples;
-    in property <string> disk-one-activity-line-commands;
-    in property <string> disk-one-activity-area-commands;
-    in property <string> disk-two-temperature-reading;
-    in property <string> disk-two-activity-reading;
-    in property <[float]> disk-two-activity-samples;
-    in property <string> disk-two-activity-line-commands;
-    in property <string> disk-two-activity-area-commands;
-    in property <[string]> drive-activity-readings;
+    in property <[PhysicalDiskItem]> physical-disks;
+    in property <[DriveActivityItem]> logical-drives;
     in property <string> status;
     in-out property <float> font-scale: 1;
     out property <float> plot-viewbox-width: core-chart.plot-viewbox-width;
     out property <float> gpu-plot-viewbox-width: p106-load-chart.plot-viewbox-width;
     out property <float> measured-plot-viewbox-width: measured-power-chart.plot-viewbox-width;
-    out property <float> disk-plot-viewbox-width: disk-one-chart.plot-viewbox-width;
+    out property <float> disk-plot-viewbox-width: 100 * ((root.physical-disks.length > 2 ? root.disk-column-width : root.width - 20px) - 17.5px) / (root.disk-card-row-height - 31px * root.font-scale - 5.5px);
+
+    function submit_power_settings() {
+        root.save-power-settings(
+            root.hdd-input,
+            root.motherboard-input,
+            root.cpu-fan-input,
+            root.hd6670-input,
+            root.monitor-input,
+            root.psu-efficiency-input,
+            root.startup-with-windows
+        );
+    }
 
     TouchArea {
         property <length> sx;
@@ -846,37 +879,28 @@ export component MainWindow inherits Window {
         font-size: 9px * root.font-scale;
         font-weight: 700;
     }
-    disk-one-chart := DiskActivityRow {
-        x: 10px;
-        y: root.disk-row-y;
-        width: root.width - 20px;
-        height: root.disk-row-height;
-        drive-name: "WD1602ABYS";
-        temperature-reading: root.disk-one-temperature-reading;
-        activity-reading: root.disk-one-activity-reading;
-        samples: root.disk-one-activity-samples;
-        line-commands: root.disk-one-activity-line-commands;
-        area-commands: root.disk-one-activity-area-commands;
+    for disk[index] in root.physical-disks : DiskActivityRow {
+        x: root.physical-disks.length <= 2 || index < 2 || (index >= 4 && Math.mod(index - 4, 2) == 0) ? 10px : 22px + root.disk-column-width;
+        y: root.disk-row-y + (root.physical-disks.length <= 2
+            ? index
+            : index < 2
+                ? index
+                : index < 4
+                    ? index - 2
+                    : 2 + Math.floor((index - 4) / 2)) * (root.disk-card-row-height + 4px);
+        width: root.physical-disks.length <= 2 ? root.width - 20px : root.disk-column-width;
+        height: root.physical-disks.length == 3 && index == 2 ? 2 * root.disk-card-row-height + 4px : root.disk-card-row-height;
+        drive-name: disk.name;
+        drive-kind: disk.kind;
+        temperature-reading: disk.temperature;
+        activity-reading: disk.activity;
+        samples: disk.samples;
+        line-commands: disk.line_commands;
+        area-commands: disk.area_commands;
         font-scale: root.font-scale;
         line-color: #4fc3f7;
         area-color: #4fc3f726;
-        chart-width-changed(width) => { root.disk-chart-width-changed(width); }
-    }
-    DiskActivityRow {
-        x: 10px;
-        y: root.disk-row-y + root.disk-row-height + 4px;
-        width: root.width - 20px;
-        height: root.disk-row-height;
-        drive-name: "HGST HTS545050";
-        temperature-reading: root.disk-two-temperature-reading;
-        activity-reading: root.disk-two-activity-reading;
-        samples: root.disk-two-activity-samples;
-        line-commands: root.disk-two-activity-line-commands;
-        area-commands: root.disk-two-activity-area-commands;
-        font-scale: root.font-scale;
-        line-color: #4fc3f7;
-        area-color: #4fc3f726;
-        chart-width-changed(width) => { root.disk-chart-width-changed(width); }
+        chart-width-changed(width) => { root.disk-chart-width-changed(index, width); }
     }
     Text {
         x: 12px;
@@ -888,67 +912,13 @@ export component MainWindow inherits Window {
         font-size: 9px * root.font-scale;
         font-weight: 700;
     }
-    DriveActivityTile {
-        x: 10px;
-        y: root.drive-tiles-y;
+    for drive[index] in root.logical-drives : DriveActivityTile {
+        x: 10px + Math.mod(index, 7) * (root.drive-tile-width + 4px);
+        y: root.drive-tiles-y + Math.floor(index / 7) * (22px * root.font-scale + 4px);
         width: root.drive-tile-width;
         height: 22px * root.font-scale;
-        drive-letter: "C:";
-        reading: root.drive-activity-readings[0];
-        font-scale: root.font-scale;
-    }
-    DriveActivityTile {
-        x: 15px + root.drive-tile-width;
-        y: root.drive-tiles-y;
-        width: root.drive-tile-width;
-        height: 22px * root.font-scale;
-        drive-letter: "D:";
-        reading: root.drive-activity-readings[1];
-        font-scale: root.font-scale;
-    }
-    DriveActivityTile {
-        x: 20px + 2 * root.drive-tile-width;
-        y: root.drive-tiles-y;
-        width: root.drive-tile-width;
-        height: 22px * root.font-scale;
-        drive-letter: "E:";
-        reading: root.drive-activity-readings[2];
-        font-scale: root.font-scale;
-    }
-    DriveActivityTile {
-        x: 25px + 3 * root.drive-tile-width;
-        y: root.drive-tiles-y;
-        width: root.drive-tile-width;
-        height: 22px * root.font-scale;
-        drive-letter: "F:";
-        reading: root.drive-activity-readings[3];
-        font-scale: root.font-scale;
-    }
-    DriveActivityTile {
-        x: 30px + 4 * root.drive-tile-width;
-        y: root.drive-tiles-y;
-        width: root.drive-tile-width;
-        height: 22px * root.font-scale;
-        drive-letter: "G:";
-        reading: root.drive-activity-readings[4];
-        font-scale: root.font-scale;
-    }
-    DriveActivityTile {
-        x: 35px + 5 * root.drive-tile-width;
-        y: root.drive-tiles-y;
-        width: root.drive-tile-width;
-        height: 22px * root.font-scale;
-        drive-letter: "H:";
-        reading: root.drive-activity-readings[5];
-        font-scale: root.font-scale;
-    }
-    DriveActivityTile {
-        x: 40px + 6 * root.drive-tile-width;
-        y: root.drive-tiles-y;
-        width: root.drive-tile-width;
-        height: 22px * root.font-scale;
-        drive-letter: "I:";
-        reading: root.drive-activity-readings[6];
+        drive-letter: drive.letter;
+        reading: drive.reading;
         font-scale: root.font-scale;
     }
 
@@ -985,16 +955,31 @@ export component MainWindow inherits Window {
             stroke-width: 1px;
         }
     }
-    if root.power-settings-visible : Rectangle {
+    if root.power-settings-visible : settings-focus-scope := FocusScope {
         width: root.width;
         height: root.height;
-        background: #000000a8;
-    }
-    if root.power-settings-visible : Rectangle {
+        forward-focus: hdd-input-field;
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.power-settings-visible = false;
+                return EventResult.accept;
+            }
+            if event.text == Key.Return {
+                root.submit_power_settings();
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+        Rectangle {
+            width: root.width;
+            height: root.height;
+            background: #000000a8;
+        }
+        Rectangle {
         x: (root.width - min(root.width - 24px, 360px)) / 2;
-        y: (root.height - 380px) / 2;
+        y: (root.height - 400px) / 2;
         width: min(root.width - 24px, 360px);
-        height: 380px;
+        height: 400px;
         background: #292929;
         border-width: 1px;
         border-color: #555555;
@@ -1034,7 +1019,7 @@ export component MainWindow inherits Window {
             border-width: 1px;
             border-color: #484848;
             border-radius: 3px;
-            TextInput {
+            hdd-input-field := TextInput {
                 x: 5px;
                 y: 2px;
                 width: parent.width - 10px;
@@ -1119,10 +1104,20 @@ export component MainWindow inherits Window {
             }
         }
 
-        Text { x: 14px; y: 255px; width: 195px; height: 18px; text: "Efisiensi PSU (%)"; color: #d0d0d0; font-size: 8px; }
+        Text {
+            x: 14px;
+            y: 251px;
+            width: parent.width - 28px;
+            height: 12px;
+            text: "PSU";
+            color: #43d17d;
+            font-size: 8px;
+            font-weight: 700;
+        }
+        Text { x: 14px; y: 274px; width: 195px; height: 18px; text: "Efisiensi PSU (%)"; color: #d0d0d0; font-size: 8px; }
         Rectangle {
             x: parent.width - 102px;
-            y: 251px;
+            y: 270px;
             width: 88px;
             height: 23px;
             background: #252525;
@@ -1138,16 +1133,10 @@ export component MainWindow inherits Window {
 
         Rectangle {
             x: 14px;
-            y: 284px;
+            y: 302px;
             width: parent.width - 28px;
             height: 20px;
             background: transparent;
-            TouchArea {
-                clicked => {
-                    root.startup-with-windows = !root.startup-with-windows;
-                    root.startup-settings-message = "";
-                }
-            }
             Rectangle {
                 x: 1px;
                 y: 3px;
@@ -1171,17 +1160,28 @@ export component MainWindow inherits Window {
             }
             Text {
                 x: 23px;
-                y: 2px;
+                y: 0px;
                 width: parent.width - 25px;
-                height: 16px;
+                height: 20px;
                 text: "Mulai bersama Windows";
                 color: #d0d0d0;
                 font-size: 8px;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                clicked => {
+                    root.startup-with-windows = !root.startup-with-windows;
+                    root.startup-settings-message = "";
+                }
             }
         }
         Text {
             x: 14px;
-            y: 307px;
+            y: 326px;
             width: parent.width - 28px;
             height: 12px;
             text: root.startup-settings-message;
@@ -1192,35 +1192,28 @@ export component MainWindow inherits Window {
 
         Rectangle {
             x: parent.width - 190px;
-            y: 336px;
+            y: 356px;
             width: 82px;
             height: 27px;
             background: #353535;
             border-radius: 4px;
             TouchArea { clicked => { root.power-settings-visible = false; } }
         }
-        Text { x: parent.width - 190px; y: 343px; width: 82px; height: 14px; text: "Batal"; color: #dddddd; font-size: 8px; horizontal-alignment: center; }
+        Text { x: parent.width - 190px; y: 363px; width: 82px; height: 14px; text: "Batal"; color: #dddddd; font-size: 8px; horizontal-alignment: center; }
         Rectangle {
             x: parent.width - 98px;
-            y: 336px;
+            y: 356px;
             width: 84px;
             height: 27px;
             background: #318b58;
             border-radius: 4px;
             TouchArea {
                 clicked => {
-                    root.save-power-settings(
-                        root.hdd-input,
-                        root.motherboard-input,
-                        root.cpu-fan-input,
-                        root.hd6670-input,
-                        root.monitor-input,
-                        root.psu-efficiency-input,
-                        root.startup-with-windows
-                    );
+                    root.submit_power_settings();
                 }
             }
         }
-        Text { x: parent.width - 98px; y: 343px; width: 84px; height: 14px; text: "Simpan"; color: white; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
+        Text { x: parent.width - 98px; y: 363px; width: 84px; height: 14px; text: "Simpan"; color: white; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
+        }
     }
 }
